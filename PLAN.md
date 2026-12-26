@@ -409,8 +409,9 @@ Cả 3 người xác nhận các điểm sau trong Tuần 1:
 | T1, T2 | Client nhận và hiển thị khung hình giữ tỷ lệ (Issue #9) | `FrameReceiver` + `RemoteScreenPanel` với Server giả (ảnh 320×180; khung 800×600 vẽ 800×450, khung 300×300 vẽ 300×169) | `ISSUE9_OK` |
 | T3–T5 | Điều khiển chuột/bàn phím | Client đã bắt sự kiện và gửi gói đúng giao thức (PR #27) | Chờ Issue #11 (Server nhận sự kiện) |
 | T6 | Ngắt kết nối giữa chừng | một phần: Server giả đóng kết nối, Client báo "Server đã đóng kết nối" | OK ở phía Client |
-| T7 | Chạy giữa 2 máy LAN | chưa chạy | Chờ `RemoteServer` (Issue #11) |
-| T8, T9 | Sai mật khẩu, rút mạng | chưa làm | Nâng cấp A7, A6 chưa thực hiện |
+| T1–T6, T9 (phía Client) | Kết nối, hiện màn hình, FPS, điều khiển chuột/phím, báo mất kết nối, kết nối lại (Issue #16) | `Issue16Test` (Server giả lập trên loopback): T1 khung hình đầu sau 118 ms; T2 20,0 FPS; T3 chuột (400,300) → Server (960,540); T4 click trái/phải đúng tọa độ; T5 phím H; T6 báo "Server đã đóng kết nối"; T9 kết nối lại nhận khung hình sau 16 ms | `ISSUE16_OK` |
+| T7 | Chạy giữa 2 máy LAN | chưa chạy | Chờ `RemoteServer` (Issue #11); cần chạy tay trên 2 máy |
+| T8 | Sai mật khẩu/PIN | chưa làm | Nâng cấp A7 (mật khẩu/PIN) chưa thực hiện ở Server và Client |
 
 > Ghi chú: `Demo`, `Issue4Test`, `Issue12Test` là chương trình chạy thử đặt trong thư mục `demo/` (PR #26); trước đây để trong `build/demo/` (không commit vì `build/` nằm trong `.gitignore`).
 
