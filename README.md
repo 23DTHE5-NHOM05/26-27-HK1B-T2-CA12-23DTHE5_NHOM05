@@ -177,6 +177,31 @@ Mỗi gói gồm: `1 byte loại gói` + `4 byte độ dài dữ liệu` + `dữ
 
 ## Cách chạy
 
+### Thiết lập TLS và mật khẩu cho Issue #14
+
+Trên Server, mở PowerShell có JDK 21 trong PATH. Thay IP ví dụ bằng IPv4 của máy Server. Chỉ tạo khóa một lần. Mật khẩu kho khóa và PIN điều khiển cần khác nhau.
+
+```powershell
+$dir = Join-Path $HOME '.nhom05'
+New-Item -ItemType Directory -Force $dir
+$ip = '192.168.1.10'
+keytool -genkeypair -alias server -keyalg RSA -keysize 3072 -validity 365 -storetype PKCS12 -keystore "$dir/server.p12" -dname "CN=NHOM05" -ext "SAN=DNS:localhost,IP:127.0.0.1,IP:$ip"
+keytool -exportcert -alias server -keystore "$dir/server.p12" -file "$dir/server.cer"
+```
+
+Chép riêng chứng chỉ công khai `server.cer` qua kênh tin cậy vào `$HOME\.nhom05` trên Client. Giữ `server.p12` trên Server. Khi IP thay đổi, tạo chứng chỉ mới có IP đúng và cập nhật bản trên Client.
+
+Trong cửa sổ PowerShell chạy Server, đặt hai biến sau mỗi lần mở phiên mới. Dùng mật khẩu/PIN từ 6 đến 256 byte UTF-8.
+
+```powershell
+$env:REMOTE_STORE_PASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Mật khẩu server.p12' -AsSecureString)).Password
+$env:REMOTE_PIN = [Net.NetworkCredential]::new('', (Read-Host 'Mật khẩu/PIN điều khiển' -AsSecureString)).Password
+```
+
+Server ghi thời điểm, địa chỉ, kết quả xác thực và ngắt kết nối vào console. Client chỉ nhận hình sau khi TLS và xác thực thành công. Để kiểm tra, thử PIN sai rồi kết nối lại với PIN đúng. Khi thử trên cùng máy, dùng `127.0.0.1`.
+
+### Biên dịch và chạy
+
 - Build bằng NetBeans (lớp chính là `App`) hoặc:
 
 ```bash
@@ -192,7 +217,7 @@ java -cp build/classes pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.App
 
   Hoặc chạy riêng `RemoteClientFrame`: `java -cp build/classes pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.ui.RemoteClientFrame`.
 
-Nhập IP và cổng `12345` của máy Server trên giao diện Client, bấm **Kết nối**.
+Nhập IP, cổng `12345` và mật khẩu/PIN của Server trên giao diện Client, bấm **Kết nối**.
 
 - Chạy Server (máy được điều khiển): mặc định dùng cổng TCP 12345.
 
@@ -205,7 +230,7 @@ java -cp build/classes pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.RemoteS
 - Chạy trên 2 máy trong cùng mạng LAN:
   1. Hai máy nối cùng một mạng Wi-Fi/LAN.
   2. Trên máy Server, chạy `ipconfig` (Windows) để lấy địa chỉ IPv4 (ví dụ `192.168.1.10`). Nếu Windows Firewall hỏi, cho phép Java/JDK ở mạng riêng.
-  3. Trên máy Client, nhập IP đó và cổng `12345`, bấm **Kết nối**.
+  3. Trên máy Client, nhập IP đó, cổng `12345` và PIN, bấm **Kết nối**.
   4. Nếu không kết nối được: kiểm tra firewall của máy Server và thử `ping <IP máy Server>` từ máy Client.
 
 ## Kiểm thử đã chạy
@@ -216,7 +241,7 @@ Chi tiết ở `PLAN.md` mục 12. Tóm tắt: đã chạy thử trên 1 máy (l
 
 1. **Chuẩn bị:** build trên cả 2 máy (hoặc 1 máy), kết nối cùng mạng LAN.
 2. **Server:** chạy `RemoteServer` trên máy Server.
-3. **Client:** chạy `RemoteClientFrame`, nhập IP + cổng `12345`, bấm **Kết nối**.
+3. **Client:** chạy `RemoteClientFrame`, nhập IP, cổng `12345` và PIN, bấm **Kết nối**.
 4. **T2 – truyền khung hình:** mở/chuyển cửa sổ trên Server; hình trên Client cập nhật liên tục và giữ đúng tỷ lệ khi kéo giãn cửa sổ Client.
 5. **T3–T5 – điều khiển:** di chuyển chuột, click, gõ phím trên Client; kiểm tra chuột/phím trên Server thực hiện đúng (sau khi Issue #10, #11 hoàn thành).
 6. **T6 – ngắt kết nối:** bấm **Ngắt kết nối** hoặc đóng cửa sổ Client; Server phải còn chạy và nhận Client mới.

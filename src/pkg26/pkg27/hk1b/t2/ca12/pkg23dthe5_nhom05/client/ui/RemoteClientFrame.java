@@ -22,6 +22,7 @@ import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JPasswordField;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
@@ -50,6 +51,7 @@ public class RemoteClientFrame extends JFrame {
     private final RemoteScreenPanel screenPanel = new RemoteScreenPanel();
     private final JTextField hostField = new JTextField("127.0.0.1", 12);
     private final JTextField portField = new JTextField(String.valueOf(RemoteClient.DEFAULT_PORT), 5);
+    private final JPasswordField pinField = new JPasswordField(9);
     private final JButton connectButton = new JButton("Kết nối");
     private final JButton disconnectButton = new JButton("Ngắt kết nối");
     private final JButton sendClipboardButton = new JButton("Gửi clipboard");
@@ -91,6 +93,8 @@ public class RemoteClientFrame extends JFrame {
         topBar.add(hostField);
         topBar.add(new JLabel("Cổng:"));
         topBar.add(portField);
+        topBar.add(new JLabel("PIN:"));
+        topBar.add(pinField);
         topBar.add(connectButton);
         topBar.add(disconnectButton);
         topBar.add(sendClipboardButton);
@@ -157,6 +161,7 @@ public class RemoteClientFrame extends JFrame {
         final RemoteClient attemptClient = new RemoteClient();
         final String host = lastHost;
         final int port = lastPort;
+        final String pin = new String(pinField.getPassword());
 
         setControlsEnabled(false);
         connectButton.setEnabled(false);
@@ -171,7 +176,7 @@ public class RemoteClientFrame extends JFrame {
         SwingWorker<Void, Void> worker = new SwingWorker<>() {
             @Override
             protected Void doInBackground() throws Exception {
-                attemptClient.connect(host, port);
+                attemptClient.connect(host, port, pin);
                 return null;
             }
 
@@ -190,7 +195,8 @@ public class RemoteClientFrame extends JFrame {
                     Throwable cause = e.getCause() != null ? e.getCause() : e;
                     String message = cause instanceof IOException && cause.getMessage() != null
                             ? cause.getMessage() : "Không kết nối được";
-                    if (isReconnect) {
+                    if (isReconnect && !(cause instanceof java.net.ProtocolException)
+                            && !(cause instanceof javax.net.ssl.SSLHandshakeException)) {
                         scheduleReconnect("Kết nối lại thất bại: " + message);
                     } else {
                         setStatus("Kết nối thất bại: " + message);
@@ -213,6 +219,7 @@ public class RemoteClientFrame extends JFrame {
         disconnectButton.setEnabled(true);
         hostField.setEnabled(false);
         portField.setEnabled(false);
+        pinField.setEnabled(false);
         startEventSender();
         startReceiver();
         statsTimer.start();
@@ -244,6 +251,7 @@ public class RemoteClientFrame extends JFrame {
         disconnectButton.setEnabled(true);
         hostField.setEnabled(false);
         portField.setEnabled(false);
+        pinField.setEnabled(false);
         reconnectTimer = new Timer(delay, e -> {
             cancelReconnect();
             if (!userDisconnected) {
@@ -529,6 +537,7 @@ public class RemoteClientFrame extends JFrame {
     private void setControlsEnabled(boolean enabled) {
         hostField.setEnabled(enabled);
         portField.setEnabled(enabled);
+        pinField.setEnabled(enabled);
         connectButton.setEnabled(enabled);
     }
 

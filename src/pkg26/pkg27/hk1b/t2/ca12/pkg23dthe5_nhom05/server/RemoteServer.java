@@ -2,8 +2,17 @@ package pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server;
 
 import java.awt.AWTException;
 import java.io.IOException;
-import java.net.ServerSocket;
-import java.net.Socket;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Arrays;
+import java.util.logging.Logger;
+import javax.net.ssl.SSLServerSocket;
+import javax.net.ssl.SSLSocket;
+import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketIO;
+import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketType;
+import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.TlsConfig;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.capture.ScreenCapture;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.network.FrameSender;
 
@@ -12,44 +21,79 @@ public final class RemoteServer {
 
     public static final int DEFAULT_PORT = 12345;
 
+    private static final Logger LOG = Logger.getLogger(RemoteServer.class.getName());
+
     private RemoteServer() {
     }
 
     public static void main(String[] args) throws IOException, AWTException {
         int port = args.length == 0 ? DEFAULT_PORT : Integer.parseInt(args[0]);
+        String password = System.getenv("REMOTE_PIN");
+        if (password == null || password.isBlank()) {
+            throw new IOException("Cần đặt REMOTE_PIN trước khi chạy Server");
+        }
+        byte[] secret = password.getBytes(StandardCharsets.UTF_8);
+        if (secret.length < 6 || secret.length > 256) {
+            throw new IOException("Mật khẩu/PIN phải dài từ 6 đến 256 byte UTF-8");
+        }
         ScreenCapture capture = new ScreenCapture();
         InputController input = new InputController(capture.getScreenBounds());
 
-        try (ServerSocket listener = new ServerSocket(port)) {
-            System.out.println("Server đang lắng nghe cổng " + listener.getLocalPort());
+        try (SSLServerSocket listener = TlsConfig.listen(port)) {
+            LOG.info("Server TLS đang lắng nghe cổng " + listener.getLocalPort());
             while (true) {
-                Socket client = listener.accept();
+                SSLSocket client = (SSLSocket) listener.accept();
                 Thread.ofVirtual().name("Client-" + client.getRemoteSocketAddress())
-                        .start(() -> handleClient(client, capture, input));
+                        .start(() -> handleClient(client, capture, input, secret));
             }
         }
     }
 
-    private static void handleClient(Socket client, ScreenCapture capture,
-            InputController input) {
-        FrameSender sender = new FrameSender(client, capture);
-        try (client; InputController.Session session = input.openSession()) {
-            EventReceiver receiver = new EventReceiver(client.getInputStream(), session);
-            sender.start();
+    private static boolean authenticate(SSLSocket client, byte[] secret) throws IOException {
+        client.setSoTimeout(10000);
+        client.startHandshake();
+        DataInputStream in = new DataInputStream(client.getInputStream());
+        byte type = in.readByte();
+        int length = in.readInt();
+        boolean valid = false;
+        if (type == PacketType.AUTH && length > 0 && length <= 256) {
+            byte[] supplied = new byte[length];
             try {
+                in.readFully(supplied);
+                valid = MessageDigest.isEqual(secret, supplied);
+            } finally {
+                Arrays.fill(supplied, (byte) 0);
+            }
+        }
+        PacketIO.writePacket(new DataOutputStream(client.getOutputStream()),
+                PacketType.AUTH_RESULT, new byte[]{(byte) (valid ? 1 : 0)});
+        client.setSoTimeout(0);
+        return valid;
+    }
+
+    private static void handleClient(SSLSocket client, ScreenCapture capture,
+            InputController input, byte[] secret) {
+        String peer = client.getRemoteSocketAddress().toString();
+        LOG.info("Kết nối mới từ " + peer);
+        try (client) {
+            if (!authenticate(client, secret)) {
+                LOG.warning("Từ chối xác thực " + peer);
+                return;
+            }
+            LOG.info("Xác thực thành công " + peer + " " + client.getSession().getProtocol());
+            FrameSender sender = new FrameSender(client, capture);
+            try (InputController.Session session = input.openSession()) {
+                EventReceiver receiver = new EventReceiver(client.getInputStream(), session);
+                sender.start();
                 receiver.receive();
-            } catch (IOException e) {
-                if (!client.isClosed()) {
-                    System.err.println("Lỗi kết nối " + client.getRemoteSocketAddress()
-                            + ": " + e.getMessage());
-                }
+            } finally {
+                sender.shutdown();
+                sender.interrupt();
             }
         } catch (IOException e) {
-            System.err.println("Lỗi đóng hoặc mở luồng của Client "
-                    + client.getRemoteSocketAddress() + ": " + e.getMessage());
+            LOG.warning("Lỗi kết nối " + peer + " (" + e.getClass().getSimpleName() + ")");
         } finally {
-            sender.shutdown();
-            sender.interrupt();
+            LOG.info("Đã đóng kết nối " + peer);
         }
     }
 }

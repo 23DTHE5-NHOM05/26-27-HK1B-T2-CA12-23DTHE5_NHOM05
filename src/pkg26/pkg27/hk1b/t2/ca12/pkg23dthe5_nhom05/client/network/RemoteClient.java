@@ -7,6 +7,12 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import javax.net.ssl.SSLSocket;
+import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketIO;
+import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketType;
+import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.TlsConfig;
 
 /**
  * Kết nối TCP của Client tới Server.
@@ -34,6 +40,13 @@ public class RemoteClient {
      * @throws IOException nếu không kết nối được
      */
     public void connect(String host, int port) throws IOException {
+        connect(host, port, System.getenv("REMOTE_PIN"));
+    }
+
+    public void connect(String host, int port, String pin) throws IOException {
+        if (pin == null || pin.isBlank() || pin.getBytes(StandardCharsets.UTF_8).length > 256) {
+            throw new java.net.ProtocolException("Cần nhập mật khẩu/PIN hợp lệ");
+        }
         if (host == null || host.isBlank()) {
             throw new IOException("Địa chỉ IP không được để trống");
         }
@@ -41,13 +54,30 @@ public class RemoteClient {
             throw new IOException("Cổng phải trong khoảng 1 đến 65535");
         }
         disconnect();
-        Socket s = new Socket();
+        SSLSocket s = TlsConfig.clientSocket();
         try {
             s.connect(new InetSocketAddress(host.trim(), port), CONNECT_TIMEOUT_MS);
             s.setTcpNoDelay(true);
+            s.setSoTimeout(10000);
+            s.startHandshake();
+            DataInputStream input = new DataInputStream(new BufferedInputStream(s.getInputStream()));
+            DataOutputStream output = new DataOutputStream(new BufferedOutputStream(s.getOutputStream()));
+            byte[] password = pin.getBytes(StandardCharsets.UTF_8);
+            try {
+                PacketIO.writePacket(output, PacketType.AUTH, password);
+            } finally {
+                Arrays.fill(password, (byte) 0);
+            }
+            if (input.readByte() != PacketType.AUTH_RESULT || input.readInt() != 1) {
+                throw new java.net.ProtocolException("Phản hồi xác thực không hợp lệ");
+            }
+            if (input.readByte() != 1) {
+                throw new java.net.ProtocolException("Mật khẩu/PIN không đúng");
+            }
+            s.setSoTimeout(0);
             this.socket = s;
-            this.in = new DataInputStream(new BufferedInputStream(s.getInputStream()));
-            this.out = new DataOutputStream(new BufferedOutputStream(s.getOutputStream()));
+            this.in = input;
+            this.out = output;
         } catch (IOException e) {
             try {
                 s.close();
