@@ -24,7 +24,7 @@ java -cp "build/classes;build/demo-classes" Issue4Test
 
 Kết quả mong đợi: dòng cuối là `ISSUE4_OK`.
 
-- `Issue12Test` – kiểm tra thu nhỏ ảnh, tự chỉnh JPEG/FPS, nhiều Client, chọn màn hình (Issue #12):
+- `Issue12Test` – kiểm tra thu nhỏ ảnh, tự chỉnh JPEG/FPS, nhiều Client, chọn màn hình (Issue #12) và chỉ gửi vùng thay đổi (Issue #36, T6):
 
 ```bash
 java -cp "build/classes;build/demo-classes" Issue12Test

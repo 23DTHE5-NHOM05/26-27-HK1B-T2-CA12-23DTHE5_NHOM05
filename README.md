@@ -86,7 +86,7 @@ Quy tắc duyệt:
 
 - **Đã merge:** Issue #1 (PR #5), #2 (PR #6), #3 (PR #7), #4 (PR #19), #8 (PR #20), #9 (PR #21), #10 (PR #27), #11 (PR #22), #12 (PR #23), #13 (PR #28), #14 (PR #31), #15 (PR #29), #16 (PR #30), #17 (PR #32), #18 (PR #24), #25 (PR #26).
 - Tất cả Issue trong kế hoạch đã merge và đóng.
-- Trên `main` chạy được cả Server và Client: Server chụp màn hình, nén JPEG, gửi khung hình, xác thực PIN, mã hóa TLS 1.3, ghi log và giả lập chuột/bàn phím; Client nhận, hiển thị khung hình, gửi sự kiện chuột/bàn phím, hiển thị FPS/độ trễ/băng thông, F11 toàn màn hình, tự kết nối lại và đồng bộ clipboard.
+- Trên `main` chạy được cả Server và Client: Server chụp màn hình, nén JPEG, gửi khung hình hoặc vùng thay đổi, xác thực PIN, mã hóa TLS 1.3, ghi log, giả lập chuột/bàn phím và xử lý clipboard; Client nhận, hiển thị khung hình, gửi sự kiện chuột/bàn phím, hiển thị FPS/độ trễ/băng thông, F11 toàn màn hình, tự kết nối lại và đồng bộ clipboard.
 
 ## Thành viên và bảng đóng góp
 
@@ -129,11 +129,11 @@ src/pkg26/pkg27/hk1b/t2/ca12/pkg23dthe5_nhom05/
 │   ├── media/
 │   │   └── ImageEncoder.java    # Nén JPEG, thu nhỏ ảnh (scaleToFit)
 │   └── network/
-│       └── FrameSender.java     # Gửi SCREEN_INFO + FRAME cho một Client (bỏ qua khung trùng, tự chỉnh JPEG/FPS)
+│       └── FrameSender.java     # Gửi SCREEN_INFO + FRAME/FRAME_DELTA cho một Client (bỏ qua khung trùng, gửi vùng đổi, tự chỉnh JPEG/FPS)
 ├── client/
 │   ├── network/
 │   │   ├── RemoteClient.java    # Kết nối TCP
-│   │   ├── FrameReceiver.java   # Nhận SCREEN_INFO + FRAME, giải nén JPEG
+│   │   ├── FrameReceiver.java   # Nhận SCREEN_INFO + FRAME/FRAME_DELTA, giải nén JPEG và ghép vùng thay đổi
 │   │   ├── EventSender.java     # Gửi sự kiện chuột/bàn phím (Issue #10)
 │   │   ├── ClipboardSync.java   # Gửi/yêu cầu clipboard qua TCP (Issue #15)
 │   │   └── ConnectionStats.java # Tính FPS, băng thông, độ trễ (Issue #13)
@@ -164,6 +164,7 @@ Mỗi gói gồm: `1 byte loại gói` + `4 byte độ dài dữ liệu` + `dữ
 | 11 | `CLIPBOARD_SET` | Client -> Server | Nội dung clipboard của Client (UTF-8, tối đa 64 KB) |
 | 12 | `CLIPBOARD_GET` | Client -> Server | Rỗng — yêu cầu lấy clipboard của Server |
 | 13 | `CLIPBOARD_DATA` | Server -> Client | Nội dung clipboard của Server (UTF-8, tối đa 64 KB) |
+| 14 | `FRAME_DELTA` | Server -> Client | `[x, y, chiều rộng, chiều cao]` + ảnh JPEG vùng thay đổi (Issue #36) |
 
 - Mã nút chuột: `1` = trái, `2` = giữa, `3` = phải.
 - Mã phím dùng `java.awt.event.KeyEvent` keyCode.
@@ -233,7 +234,7 @@ java -cp build/classes pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.RemoteS
 
 ## Kiểm thử đã chạy
 
-Chi tiết ở `PLAN.md` mục 12. Tóm tắt: đã chạy thử trên 1 máy (loopback) cho giao thức gói tin, chụp/nén/gửi khung hình, bỏ qua khung trùng lặp, thu nhỏ ảnh, tự chỉnh JPEG/FPS, nhiều Client, chọn màn hình, TLS 1.3 + PIN, kiểm thử end-to-end phía Client (`Issue16Test`: T1–T6, T8, T9), phía Server (`Issue17Test`: T1, T2, T6, T8, T9) và đồng bộ clipboard (`Issue17Test`: `CLIPBOARD_SET`/`CLIPBOARD_GET`). Chưa kiểm thử thật giữa 2 máy LAN (T7).
+Chi tiết ở `PLAN.md` mục 12. Tóm tắt: đã chạy thử trên 1 máy (loopback) cho giao thức gói tin, chụp/nén/gửi khung hình, bỏ qua khung trùng lặp, thu nhỏ ảnh, tự chỉnh JPEG/FPS, nhiều Client, chọn màn hình, TLS 1.3 + PIN, kiểm thử end-to-end phía Client (`Issue16Test`: T1–T6, T8, T9), phía Server (`Issue17Test`: T1, T2, T6, T8, T9), đồng bộ clipboard (`Issue17Test`: `CLIPBOARD_SET`/`CLIPBOARD_GET`) và gửi vùng thay đổi (`Issue12Test`: T6). Chưa kiểm thử thật giữa 2 máy LAN (T7).
 
 ## Kịch bản demo
 

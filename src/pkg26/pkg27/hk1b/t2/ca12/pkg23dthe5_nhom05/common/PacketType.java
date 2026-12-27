@@ -46,6 +46,13 @@ public final class PacketType {
     /** Server trả nội dung clipboard (UTF-8, tối đa 64 KB) cho Client (Server -> Client). */
     public static final byte CLIPBOARD_DATA = 13;
 
+    /**
+     * Server gửi phần thay đổi của khung hình (Server -> Client):
+     * [x, y, chiều rộng, chiều cao] (4 số nguyên) + ảnh JPEG vùng thay đổi
+     * (Issue #36).
+     */
+    public static final byte FRAME_DELTA = 14;
+
     private PacketType() {
     }
 }

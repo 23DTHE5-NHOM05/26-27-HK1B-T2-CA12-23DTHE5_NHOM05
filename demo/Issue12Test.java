@@ -10,8 +10,12 @@ import java.net.Socket;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.imageio.ImageIO;
+import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.network.FrameReceiver;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.Packet;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketIO;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketType;
@@ -83,6 +87,15 @@ public class Issue12Test {
         }
     }
 
+    static Packet readAnyFrame(DataInputStream in) throws Exception {
+        while (true) {
+            Packet p = PacketIO.readPacket(in);
+            if (p.type() == PacketType.FRAME || p.type() == PacketType.FRAME_DELTA) {
+                return p;
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         boolean ok = true;
 
@@ -140,6 +153,7 @@ public class Issue12Test {
             Socket[] p = pair();
             cap.vary = true;
             FrameSender sender = new FrameSender(p[0], cap);
+            sender.setDeltaFrames(false);
             sender.setTargetFps(30);
             sender.setJpegQuality(0.7f);
             DataInputStream in = openIn(p[1]);
@@ -202,6 +216,7 @@ public class Issue12Test {
                 Socket[] p = pair();
                 cap.vary = true;
                 FrameSender sender = new FrameSender(p[0], cap);
+                sender.setDeltaFrames(false);
                 sender.setTargetSize(widths[k], 0);
                 senders.add(sender);
                 receivers.add(p[1]);
@@ -258,6 +273,124 @@ public class Issue12Test {
             System.out.println("T5 chon man hinh sai chi so bao loi -> OK");
         }
         ok &= t5;
+
+        // T6: chi gui vung thay doi (delta frame, Issue #36)
+        {
+            FakeCapture cap = new FakeCapture();
+            BufferedImage base = noise(640, 360);
+            cap.img.set(base);
+            Socket[] p = pair();
+            FrameSender sender = new FrameSender(p[0], cap);
+            sender.setTargetSize(0, 0);
+            DataInputStream in = openIn(p[1]);
+            sender.start();
+            Packet full = readFrame(in);
+            int fullBytes = full.data().length;
+
+            // Doi mot vung nho 24x24 -> Server gui FRAME_DELTA.
+            Graphics2D g = base.createGraphics();
+            g.setColor(Color.MAGENTA);
+            g.fillRect(100, 80, 24, 24);
+            g.dispose();
+            Packet delta = readAnyFrame(in);
+            int dx = 0;
+            int dy = 0;
+            int dw = 0;
+            int dh = 0;
+            boolean isDelta = delta.type() == PacketType.FRAME_DELTA;
+            if (isDelta) {
+                int[] h = PacketIO.toInts(java.util.Arrays.copyOfRange(delta.data(), 0, 16));
+                dx = h[0];
+                dy = h[1];
+                dw = h[2];
+                dh = h[3];
+            }
+
+            // Ket noi thu 2: dung FrameReceiver de kiem tra anh ghep duoc.
+            Socket[] p2 = pair();
+            FakeCapture cap2 = new FakeCapture();
+            cap2.img.set(noise(640, 360));
+            FrameSender sender2 = new FrameSender(p2[0], cap2);
+            sender2.setTargetSize(0, 0);
+            AtomicReference<BufferedImage> last = new AtomicReference<>();
+            AtomicInteger frameCount = new AtomicInteger();
+            CountDownLatch firstLatch = new CountDownLatch(1);
+            FrameReceiver receiver = new FrameReceiver(openIn(p2[1]), new FrameReceiver.Listener() {
+                @Override
+                public void onScreenInfo(int width, int height) {
+                }
+
+                @Override
+                public void onFrame(BufferedImage image, int compressedBytes, long latencyNanos) {
+                    last.set(image);
+                    if (frameCount.incrementAndGet() == 1) {
+                        firstLatch.countDown();
+                    }
+                }
+
+                @Override
+                public void onClipboardData(byte[] data) {
+                }
+
+                @Override
+                public void onDisconnected(String reason) {
+                }
+            });
+            sender2.start();
+            receiver.start();
+            firstLatch.await(2, TimeUnit.SECONDS);
+            BufferedImage before = last.get();
+            Graphics2D g2 = cap2.img.get().createGraphics();
+            g2.setColor(Color.YELLOW);
+            g2.fillRect(200, 120, 30, 30);
+            g2.dispose();
+            long end = System.nanoTime() + 2_000_000_000L;
+            while (System.nanoTime() < end && frameCount.get() < 2) {
+                Thread.sleep(20);
+            }
+            BufferedImage after = last.get();
+            int outsideDiff = -1;
+            int insideYellow = 0;
+            if (before != null && after != null && before != after) {
+                outsideDiff = 0;
+                for (int y = 0; y < after.getHeight(); y++) {
+                    for (int x = 0; x < after.getWidth(); x++) {
+                        boolean inside = x >= 200 && x < 230 && y >= 120 && y < 150;
+                        int rgb = after.getRGB(x, y);
+                        if (inside) {
+                            int r = (rgb >> 16) & 0xFF;
+                            int gr = (rgb >> 8) & 0xFF;
+                            int b = rgb & 0xFF;
+                            if (r > 180 && gr > 180 && b < 100) {
+                                insideYellow++;
+                            }
+                        } else if (rgb != before.getRGB(x, y)) {
+                            outsideDiff++;
+                        }
+                    }
+                }
+            }
+            // Man hinh tinh -> khong gui them khung nao.
+            int framesBefore = frameCount.get();
+            Thread.sleep(400);
+            boolean still = frameCount.get() == framesBefore;
+            boolean t6 = isDelta && dx <= 100 && dy <= 80 && dx + dw >= 124 && dy + dh >= 104
+                    && dw <= 40 && dh <= 40 && delta.data().length < fullBytes / 4
+                    && outsideDiff == 0 && insideYellow >= 800 && still;
+            System.out.println("T6 delta: " + (isDelta ? "FRAME_DELTA" : "FRAME")
+                    + " vung " + dx + "," + dy + " " + dw + "x" + dh
+                    + " " + delta.data().length + " bytes / ca khung " + fullBytes + " bytes"
+                    + "; ngoai vung doi khong doi (loi " + outsideDiff
+                    + " diem), trong vung dung mau: " + insideYellow + "/900 diem"
+                    + ", man hinh tinh khong gui them: " + still + " -> "
+                    + (t6 ? "OK" : "FAIL"));
+            ok &= t6;
+            sender.shutdown();
+            p[1].close();
+            sender2.shutdown();
+            p2[1].close();
+            receiver.shutdown();
+        }
 
         System.out.println(ok ? "ISSUE12_OK" : "ISSUE12_FAIL");
     }

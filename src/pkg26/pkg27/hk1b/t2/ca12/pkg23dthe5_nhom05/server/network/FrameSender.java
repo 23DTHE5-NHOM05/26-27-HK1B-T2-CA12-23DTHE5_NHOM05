@@ -1,11 +1,13 @@
 package pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.network;
 
+import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.io.BufferedOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.net.Socket;
+import java.nio.ByteBuffer;
 import java.util.Arrays;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketIO;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketType;
@@ -21,6 +23,12 @@ import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.media.ImageEncoder;
  *
  * <p>Khi bật tùy chọn bỏ qua khung hình trùng lặp, khung nào có điểm ảnh
  * giống hệt khung đã gửi trước đó sẽ không được nén và không được gửi.</p>
+ *
+ * <p>Khi bật gửi phần thay đổi (mặc định bật, Issue #36), nếu chỉ một phần
+ * khung hình đổi thì Server tính hình chữ nhật bao vùng đổi, nén JPEG vùng đó
+ * và gửi gói {@link PacketType#FRAME_DELTA} thay cho cả khung. Vùng đổi lớn
+ * hơn nửa khung, đổi kích thước, hoặc đã lâu chưa gửi cả khung thì Server gửi
+ * lại cả khung bằng gói {@link PacketType#FRAME}.</p>
  *
  * <p>Chất lượng JPEG và FPS được tự điều chỉnh theo tốc độ mạng, và ảnh được
  * thu nhỏ theo kích thước tối đa đã cấu hình.</p>
@@ -49,6 +57,10 @@ public class FrameSender extends Thread {
     private static final int FPS_STEP = 1;
     private static final float STEP_DOWN = 0.05f;
     private static final float STEP_UP = 0.02f;
+    /** Tỷ lệ diện tích đổi tối đa để gửi vùng thay đổi thay vì cả khung. */
+    private static final float MAX_DELTA_RATIO = 0.5f;
+    /** Sau khoảng thời gian này Server gửi lại cả khung để Client đồng bộ lại. */
+    private static final long FULL_FRAME_INTERVAL_NS = 5_000_000_000L;
 
     private final Socket socket;
     private final ScreenCapture capture;
@@ -60,10 +72,15 @@ public class FrameSender extends Thread {
     private volatile int maxWidth = DEFAULT_MAX_WIDTH;
     private volatile int maxHeight;
     private volatile boolean skipUnchangedFrames = true;
+    private volatile boolean deltaFrames = true;
     private volatile boolean running = true;
     private volatile int[] lastSentPixels;
     private int lastSentMaxWidth;
     private int lastSentMaxHeight;
+    private int[] lastSentScaledPixels;
+    private int lastSentWidth;
+    private int lastSentHeight;
+    private long lastFullFrameNanos;
 
     /**
      * @param socket kết nối TCP tới Client
@@ -180,7 +197,27 @@ public class FrameSender extends Thread {
         this.skipUnchangedFrames = skipUnchangedFrames;
         if (!skipUnchangedFrames) {
             lastSentPixels = null;
+            lastSentScaledPixels = null;
         }
+    }
+
+    /**
+     * Có đang gửi phần thay đổi của khung hình hay không (mặc định bật).
+     */
+    public boolean isDeltaFrames() {
+        return deltaFrames;
+    }
+
+    /**
+     * Bật hoặc tắt việc gửi phần thay đổi (Issue #36).
+     *
+     * <p>Khi bật, khung hình chỉ đổi một phần sẽ được gửi bằng gói
+     * {@link PacketType#FRAME_DELTA}. Khi tắt, mọi khung hình thay đổi đều gửi
+     * cả khung bằng gói {@link PacketType#FRAME}.</p>
+     */
+    public void setDeltaFrames(boolean deltaFrames) {
+        this.deltaFrames = deltaFrames;
+        lastSentScaledPixels = null;
     }
 
     /**
@@ -217,15 +254,49 @@ public class FrameSender extends Thread {
                 }
 
                 image = scaleIfNeeded(image);
-                byte[] jpeg = ImageEncoder.encodeJpeg(image, activeJpegQuality);
-                synchronized (out) {
-                    PacketIO.writePacket(out, PacketType.FRAME, jpeg);
+                byte[] payload;
+                byte type;
+                int[] scaledPixels = null;
+                Rectangle changed = null;
+                if (pixels != null && deltaFrames && canSendDelta(image)) {
+                    scaledPixels = copyPixels(image);
+                    changed = diffBounds(lastSentScaledPixels, scaledPixels,
+                            image.getWidth(), image.getHeight());
+                    if (changed == null) {
+                        // Điểm ảnh đổi nhưng sau khi thu nhỏ thì ảnh không đổi.
+                        lastSentMaxWidth = limitWidth;
+                        lastSentMaxHeight = limitHeight;
+                        lastSentPixels = pixels;
+                        sleepRemaining(frameStart, frameInterval);
+                        continue;
+                    }
                 }
-
+                boolean sendDelta = changed != null
+                        && (long) changed.width * changed.height
+                        <= (long) (MAX_DELTA_RATIO * image.getWidth() * image.getHeight())
+                        && System.nanoTime() - lastFullFrameNanos < FULL_FRAME_INTERVAL_NS;
+                if (sendDelta) {
+                    BufferedImage region = image.getSubimage(changed.x, changed.y,
+                            changed.width, changed.height);
+                    byte[] jpeg = ImageEncoder.encodeJpeg(region, activeJpegQuality);
+                    payload = deltaPayload(changed, jpeg);
+                    type = PacketType.FRAME_DELTA;
+                } else {
+                    payload = ImageEncoder.encodeJpeg(image, activeJpegQuality);
+                    type = PacketType.FRAME;
+                    lastFullFrameNanos = System.nanoTime();
+                }
+                synchronized (out) {
+                    PacketIO.writePacket(out, type, payload);
+                }
                 if (pixels != null) {
                     lastSentMaxWidth = limitWidth;
                     lastSentMaxHeight = limitHeight;
                     lastSentPixels = pixels;
+                    lastSentScaledPixels = !deltaFrames ? null
+                            : (scaledPixels != null ? scaledPixels : copyPixels(image));
+                    lastSentWidth = image.getWidth();
+                    lastSentHeight = image.getHeight();
                 }
 
                 long elapsed = System.nanoTime() - frameStart;
@@ -271,6 +342,62 @@ public class FrameSender extends Thread {
             return Arrays.copyOf(data, width * height);
         }
         return image.getRGB(0, 0, width, height, null, 0, width);
+    }
+
+    /**
+     * Có thể gửi phần thay đổi không: cần đã gửi cả khung trước đó với cùng
+     * kích thước ảnh đã thu nhỏ.
+     */
+    private boolean canSendDelta(BufferedImage image) {
+        return lastSentScaledPixels != null
+                && lastSentWidth == image.getWidth()
+                && lastSentHeight == image.getHeight();
+    }
+
+    /**
+     * Tìm hình chữ nhật nhỏ nhất bao hết các điểm ảnh khác nhau giữa hai khung.
+     *
+     * @return hình chữ nhật vùng đổi, hoặc {@code null} nếu hai khung giống hệt
+     */
+    private static Rectangle diffBounds(int[] previous, int[] current, int width, int height) {
+        int minX = Integer.MAX_VALUE;
+        int minY = Integer.MAX_VALUE;
+        int maxX = -1;
+        int maxY = -1;
+        int idx = 0;
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++, idx++) {
+                if (previous[idx] != current[idx]) {
+                    if (x < minX) {
+                        minX = x;
+                    }
+                    if (x > maxX) {
+                        maxX = x;
+                    }
+                    if (y < minY) {
+                        minY = y;
+                    }
+                    if (y > maxY) {
+                        maxY = y;
+                    }
+                }
+            }
+        }
+        return maxX < 0 ? null : new Rectangle(minX, minY, maxX - minX + 1, maxY - minY + 1);
+    }
+
+    /**
+     * Tạo dữ liệu gói FRAME_DELTA: 4 số nguyên [x, y, rộng, cao] + ảnh JPEG.
+     */
+    private static byte[] deltaPayload(Rectangle region, byte[] jpeg) {
+        byte[] payload = new byte[4 * Integer.BYTES + jpeg.length];
+        ByteBuffer buffer = ByteBuffer.wrap(payload);
+        buffer.putInt(region.x);
+        buffer.putInt(region.y);
+        buffer.putInt(region.width);
+        buffer.putInt(region.height);
+        buffer.put(jpeg);
+        return payload;
     }
 
     /**
