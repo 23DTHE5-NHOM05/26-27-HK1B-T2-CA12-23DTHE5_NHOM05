@@ -145,25 +145,32 @@ y = panelY * screenH / panelHeight
 26-27-HK1B-T2-CA12-23DTHE5_NHOM05/
 ├── README.md, PLAN.md         // Tài liệu dự án
 ├── build.xml, nbproject/      // Project NetBeans (lớp chính: App)
-├── demo/                      // Chương trình chạy thử: Demo, Issue4Test, Issue12Test
+├── demo/                      // Chương trình chạy thử: Demo, Issue4Test, Issue12Test, Issue16Test, Issue17Test
 └── src/pkg26/pkg27/hk1b/t2/ca12/pkg23dthe5_nhom05/
     ├── App.java               // Điểm khởi động chính (mở giao diện Client)
     ├── common/
     │   ├── Packet.java        // Gói tin (loại gói, dữ liệu)
     │   ├── PacketType.java    // Hằng số loại gói
-    │   └── PacketIO.java      // Hàm ghi/đọc gói tin
+    │   ├── PacketIO.java      // Hàm ghi/đọc gói tin
+    │   ├── TlsConfig.java     // Cấu hình TLS (server.p12, server.cer)
+    │   └── ClipboardCodec.java // Mã hoá/giải mã clipboard UTF-8
     ├── server/
+    │   ├── RemoteServer.java  // Nhận kết nối, xác thực PIN, ghi log
+    │   ├── EventReceiver.java // Đọc và kiểm tra gói sự kiện
+    │   ├── InputController.java // Giả lập chuột/bàn phím bằng Robot
     │   ├── capture/
     │   │   └── ScreenCapture.java // Chụp màn hình bằng Robot
     │   ├── media/
-    │   │   └── ImageEncoder.java  // Nén JPEG
+    │   │   └── ImageEncoder.java  // Nén JPEG, thu nhỏ ảnh
     │   └── network/
     │       └── FrameSender.java   // Gửi khung hình
-    │       // (Issue #11) RemoteServer, EventReceiver, InputController
     └── client/
         ├── network/
-        │   ├── RemoteClient.java  // Kết nối TCP
-        │   └── FrameReceiver.java // Nhận khung hình
+        │   ├── RemoteClient.java  // Kết nối TLS + PIN
+        │   ├── FrameReceiver.java // Nhận khung hình
+        │   ├── EventSender.java   // Gửi sự kiện chuột/bàn phím
+        │   ├── ClipboardSync.java // Gửi/yêu cầu clipboard
+        │   └── ConnectionStats.java // FPS, băng thông, độ trễ
         └── ui/
             ├── RemoteClientFrame.java  // Giao diện Swing
             └── RemoteScreenPanel.java  // Hiển thị khung hình
@@ -332,15 +339,15 @@ Không dùng máy/tài khoản của người khác để commit. Không commit 
 | #8 | Client: tạo giao diện và kết nối TCP tới Server | Võ Quốc Trí | enhancement | Tuần 2 | Đã xong (PR #20) |
 | #9 | Client: nhận và hiển thị khung hình màn hình Server | Võ Quốc Trí | enhancement | Tuần 2 | Đã xong (PR #21) |
 | #10 | Client: bắt sự kiện chuột/bàn phím và gửi về Server | Võ Quốc Trí | enhancement | Tuần 2 | Đã xong (PR #27) |
-| #11 | Server: quản lý kết nối, nhận sự kiện và giả lập chuột/bàn phím | Mai Quốc Lợi (23806114788) | enhancement | Tuần 2 | Chờ bổ sung (PR #22 mới có `InputController`, thiếu `RemoteServer` và `EventReceiver`) |
-| #12 | Nâng cấp Server: scale ảnh, chỉnh JPEG/FPS theo mạng và hỗ trợ nhiều Client | Nguyễn Thiếu Bảo | enhancement | Tuần 3 | Chờ duyệt (PR #23) |
+| #11 | Server: quản lý kết nối, nhận sự kiện và giả lập chuột/bàn phím | Mai Quốc Lợi (2380614788) | enhancement | Tuần 2 | Đã xong (PR #22) |
+| #12 | Nâng cấp Server: scale ảnh, chỉnh JPEG/FPS theo mạng và hỗ trợ nhiều Client | Nguyễn Thiếu Bảo | enhancement | Tuần 3 | Đã xong (PR #23) |
 | #13 | Nâng cấp Client: hiển thị FPS/độ trễ, toàn màn hình và tự kết nối lại | Võ Quốc Trí | enhancement | Tuần 3 | Đã xong (PR #28) |
-| #14 | Nâng cấp Server: xác thực mật khẩu/PIN, mã hóa TLS và ghi log kết nối | Mai Quốc Lợi (23806114788) | enhancement | Tuần 3 | Chưa làm |
-| #15 | Nâng cấp Client: đồng bộ clipboard giữa Client và Server | Võ Quốc Trí | enhancement | Tuần 3 | Chưa làm |
-| #16 | Kiểm thử end-to-end trên 2 máy LAN (phía Client) và sửa lỗi | Võ Quốc Trí | enhancement | Tuần 4 | Chưa làm |
-| #17 | Kiểm thử end-to-end trên 2 máy LAN (phía Server) và sửa lỗi | Mai Quốc Lợi (23806114788) | enhancement | Tuần 4 | Chưa làm |
+| #14 | Nâng cấp Server: xác thực mật khẩu/PIN, mã hóa TLS và ghi log kết nối | Mai Quốc Lợi (2380614788) | enhancement | Tuần 3 | Đã xong (PR #31) |
+| #15 | Nâng cấp Client: đồng bộ clipboard giữa Client và Server | Võ Quốc Trí | enhancement | Tuần 3 | Đã xong (PR #29) |
+| #16 | Kiểm thử end-to-end trên 2 máy LAN (phía Client) và sửa lỗi | Võ Quốc Trí | enhancement | Tuần 4 | Chờ duyệt (PR #30) |
+| #17 | Kiểm thử end-to-end trên 2 máy LAN (phía Server) và sửa lỗi | Mai Quốc Lợi (2380614788) | enhancement | Tuần 4 | Chờ duyệt (PR #32) |
 | #18 | Cập nhật README, bảng đóng góp, kịch bản demo và vấn đáp | Nguyễn Thiếu Bảo | documentation | Tuần 4 | Đã xong (PR #24) |
-| #25 | Phân chia lại mã nguồn thành các thư mục rõ ràng | Nguyễn Thiếu Bảo | enhancement | Tuần 4 | Chờ duyệt (PR #26) |
+| #25 | Phân chia lại mã nguồn thành các thư mục rõ ràng | Nguyễn Thiếu Bảo | enhancement | Tuần 4 | Đã xong (PR #26) |
 
 ### 10.3. Nhánh và commit
 
@@ -380,9 +387,9 @@ Cập nhật `README.md` ở thư mục gốc, có bảng:
 
 | MSSV | Họ và Tên | Công việc đã thực hiện | Merge Requests |
 |---|---|---|---|
-| 2380614494 | Nguyễn Thiếu Bảo | Giao thức gói tin dùng chung; chụp màn hình, nén JPEG, gửi khung hình qua TCP; tài liệu dự án; bỏ qua khung hình trùng lặp; thu nhỏ ảnh theo Client, tự chỉnh JPEG/FPS, chọn màn hình; phân chia lại thư mục | #5, #6, #7, #19, #23 (chờ duyệt), #24, #26 (chờ duyệt) |
-| 2380614548 | Võ Quốc Trí | Giao diện Client, kết nối TCP, nhận và hiển thị khung hình giữ đúng tỷ lệ; bắt sự kiện chuột/bàn phím gửi về Server; FPS/độ trễ/băng thông, F11 toàn màn hình, tự kết nối lại | #20, #21, #27, #28 |
-| 23806114788 | Mai Quốc Lợi | Giả lập chuột/bàn phím bằng Robot; Server quản lý kết nối, nhận sự kiện | #22 (chờ bổ sung) |
+| 2380614494 | Nguyễn Thiếu Bảo | Giao thức gói tin dùng chung; chụp màn hình, nén JPEG, gửi khung hình qua TCP; tài liệu dự án; bỏ qua khung hình trùng lặp; thu nhỏ ảnh theo Client, tự chỉnh JPEG/FPS, chọn màn hình; phân chia lại thư mục | #5, #6, #7, #19, #23, #24, #26 |
+| 2380614548 | Võ Quốc Trí | Giao diện Client, kết nối TCP, nhận và hiển thị khung hình giữ đúng tỷ lệ; bắt sự kiện chuột/bàn phím gửi về Server; FPS/độ trễ/băng thông, F11 toàn màn hình, tự kết nối lại; đồng bộ clipboard; kiểm thử end-to-end phía Client | #20, #21, #27, #28, #29, #30 (chờ duyệt) |
+| 2380614788 | Mai Quốc Lợi | Giả lập chuột/bàn phím bằng Robot; Server quản lý kết nối, nhận sự kiện; xác thực PIN, mã hóa TLS 1.3, ghi log; kiểm thử end-to-end phía Server | #22, #31, #32 (chờ duyệt) |
 
 ---
 
@@ -399,7 +406,7 @@ Cả 3 người xác nhận các điểm sau trong Tuần 1:
 
 ---
 
-## 12. Kết quả kiểm thử và trạng thái thực tế (cập nhật 25/12/2026)
+## 12. Kết quả kiểm thử và trạng thái thực tế (cập nhật 27/12/2026)
 
 ### 12.1. Kiểm thử đã chạy (trên 1 máy, loopback)
 
@@ -410,18 +417,14 @@ Cả 3 người xác nhận các điểm sau trong Tuần 1:
 | T2 (một phần) | Bỏ qua khung trùng lặp (Issue #4) | `Issue4Test`: màn hình tĩnh 1,2 s → 1 khung; đổi màu → gửi khung mới; tắt bỏ qua → gửi liên tục | `ISSUE4_OK` |
 | T2 (một phần) | Thu nhỏ ảnh, tự chỉnh JPEG 0.5–0.8 và FPS, nhiều Client, chọn màn hình (Issue #12) | `Issue12Test`: 640×360 → 320×180 (1590 bytes so với 4328 bytes); mạng chậm fps=21, JPEG=0.52 → mạng tốt fps=30, JPEG=0.8; 3 Client cùng lúc 232 ms | `ISSUE12_OK` |
 | T1, T2 | Client nhận và hiển thị khung hình giữ tỷ lệ (Issue #9) | `FrameReceiver` + `RemoteScreenPanel` với Server giả (ảnh 320×180; khung 800×600 vẽ 800×450, khung 300×300 vẽ 300×169) | `ISSUE9_OK` |
-| T3–T5 | Điều khiển chuột/bàn phím | Client đã bắt sự kiện và gửi gói đúng giao thức (PR #27) | Chờ Issue #11 (Server nhận sự kiện) |
-| T6 | Ngắt kết nối giữa chừng | một phần: Server giả đóng kết nối, Client báo "Server đã đóng kết nối" | OK ở phía Client |
-| T1–T6, T8, T9 (phía Client) | Kết nối, hiện màn hình, FPS, điều khiển chuột/phím, báo mất kết nối, sai PIN bị từ chối, kết nối lại (Issue #16) | `Issue16Test` (Server giả lập TLS + PIN trên loopback, cần cấu hình TLS như README): T1 khung hình đầu sau 792 ms; T2 19,3 FPS; T3 chuột (400,300) → Server (960,540); T4 click trái/phải đúng tọa độ; T5 phím H; T6 báo "Server đã đóng kết nối"; T8 sai PIN Client báo "Mật khẩu/PIN không đúng"; T9 kết nối lại nhận khung hình sau 134 ms | `ISSUE16_OK` |
-| T7 | Chạy giữa 2 máy LAN | chưa chạy | `RemoteServer` đã có trên main; cần chạy tay trên 2 máy LAN |
-| T8 | Sai mật khẩu/PIN | `Issue16Test`: Server giả lập trả `AUTH_RESULT` = 0, Client báo "Mật khẩu/PIN không đúng" | OK ở phía Client |
+| T1–T6, T8, T9 (phía Client) | Kết nối TLS + PIN, nhận `SCREEN_INFO` + khung hình, FPS, điều khiển chuột/phím, báo mất kết nối, sai PIN bị từ chối, kết nối lại (Issue #16) | `Issue16Test` (Server giả lập TLS + PIN trên loopback, cần cấu hình TLS như README): T1 khung hình đầu sau 792 ms; T2 19,3 FPS; T3 chuột (400,300) → Server (960,540); T4 click trái/phải đúng tọa độ; T5 phím H mã 72; T6 báo "Server đã đóng kết nối"; T8 sai PIN Client báo "Mật khẩu/PIN không đúng"; T9 kết nối lại nhận khung hình sau 134 ms | `ISSUE16_OK` |
+| T1, T2, T6, T8, T9 (phía Server) | Server thật (TLS + PIN + `ScreenCapture` + `FrameSender` + `EventReceiver`) nhận Client, gửi khung, dọn phiên khi ngắt, kết nối lại; xử lý `MOUSE_MOVE` và gói sai định dạng (Issue #17) | `Issue17Test`: T8 sai PIN → `AUTH_RESULT` = 0, Server đóng kết nối; T1 FRAME đầu sau 350 ms (JPEG 1280×800 từ màn hình 1536×960); T6 dọn phiên về 0, Server vẫn chạy; T9 kết nối lại nhận khung sau 221 ms; T2 20,0 FPS với ảnh thử 640×360 | `ISSUE17_OK` |
+| T7 | Chạy giữa 2 máy LAN | chưa chạy | Chưa có kết quả — cần chạy tay trên 2 máy LAN |
 
-> Ghi chú: `Demo`, `Issue4Test`, `Issue12Test` là chương trình chạy thử đặt trong thư mục `demo/` (PR #26); trước đây để trong `build/demo/` (không commit vì `build/` nằm trong `.gitignore`).
+> Ghi chú: `Demo`, `Issue4Test`, `Issue12Test`, `Issue16Test`, `Issue17Test` là chương trình chạy thử đặt trong thư mục `demo/`. `Issue16Test` và `Issue17Test` cần cấu hình TLS (`~/.nhom05/server.p12`, `server.cer`) và biến `REMOTE_STORE_PASSWORD`; xem `demo/README.md`.
 
 ### 12.2. Trạng thái thực tế trên `main`
 
-- Đã merge: Issue #1 (PR #5), #2 (PR #6), #3 (PR #7), #4 (PR #19), #8 (PR #20), #9 (PR #21), #10 (PR #27), #12 (PR #23), #13 (PR #28), #18 (PR #24).
-- Chờ duyệt: Issue #25 (PR #26 — phân chia lại mã nguồn thành các thư mục).
-- Chờ bổ sung: Issue #11 (PR #22 mới có `InputController`, thiếu `RemoteServer` và `EventReceiver`).
-- Chưa làm: Issue #14–#17.
-- Trên `main` chạy được Client (nhận, hiển thị khung hình, gửi sự kiện chuột/bàn phím, FPS/độ trễ/băng thông, F11 toàn màn hình, tự kết nối lại); Server chưa có `RemoteServer` nên chưa chạy end-to-end.
+- Đã merge: Issue #1 (PR #5), #2 (PR #6), #3 (PR #7), #4 (PR #19), #8 (PR #20), #9 (PR #21), #10 (PR #27), #11 (PR #22), #12 (PR #23), #13 (PR #28), #14 (PR #31), #15 (PR #29), #18 (PR #24), #25 (PR #26).
+- Chờ duyệt: Issue #16 (PR #30 — kiểm thử end-to-end phía Client), Issue #17 (PR #32 — kiểm thử end-to-end phía Server).
+- Trên `main` chạy được cả Server và Client; Server có `RemoteServer` với TLS + PIN + ghi log; Client có giao diện, FPS/độ trễ, F11, tự kết nối lại và đồng bộ clipboard (phía Client).
