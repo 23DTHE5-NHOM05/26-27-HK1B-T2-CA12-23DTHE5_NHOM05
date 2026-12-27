@@ -86,9 +86,9 @@ Quy tắc duyệt:
 
 - **Đã merge:** Issue #1 (PR #5), #2 (PR #6), #3 (PR #7), #4 (PR #19), #8 (PR #20), #9 (PR #21), #10 (PR #27), #12 (PR #23), #13 (PR #28), #18 (PR #24).
 - **Chờ duyệt:** Issue #25 (PR #26 — phân chia lại mã nguồn thành các thư mục).
-- **Chờ bổ sung:** Issue #11 (PR #22 mới có `InputController`, còn thiếu `RemoteServer` và `EventReceiver`).
+- **Chờ duyệt:** Issue #11 (PR #22 đã có `InputController`, `RemoteServer` và `EventReceiver`).
 - **Chưa làm:** Issue #14–#17 (xác thực/mã hóa, đồng bộ clipboard, kiểm thử trên 2 máy LAN).
-- Trên `main` hiện chạy được Client (nhận, hiển thị khung hình, gửi sự kiện chuột/bàn phím, FPS/độ trễ/băng thông, F11 toàn màn hình, tự kết nối lại). Server **chưa có** lớp khởi động `RemoteServer` nên chưa chạy end-to-end được.
+- Trên `main` hiện chạy được Client (nhận, hiển thị khung hình, gửi sự kiện chuột/bàn phím, FPS/độ trễ/băng thông, F11 toàn màn hình, tự kết nối lại).
 
 ## Thành viên và bảng đóng góp
 
@@ -96,7 +96,7 @@ Quy tắc duyệt:
 |---|---|---|---|
 | 2380614494 | Nguyễn Thiếu Bảo | Giao thức gói tin dùng chung; chụp màn hình, nén JPEG, gửi khung hình qua TCP; tài liệu dự án; bỏ qua khung hình trùng lặp; thu nhỏ ảnh theo kích thước Client, tự chỉnh JPEG/FPS, chọn màn hình; phân chia lại thư mục | #5, #6, #7, #19, #23 (chờ duyệt), #24, #26 (chờ duyệt) |
 | 2380614548 | Võ Quốc Trí | Giao diện Client, kết nối TCP, nhận và hiển thị khung hình giữ đúng tỷ lệ; bắt sự kiện chuột/bàn phím gửi về Server; FPS/độ trễ/băng thông, F11 toàn màn hình, tự kết nối lại | #20, #21, #27, #28 |
-| 23806114788 | Mai Quốc Lợi | Giả lập chuột/bàn phím bằng Robot; Server quản lý kết nối, nhận sự kiện | #22 (chờ bổ sung) |
+| 23806114788 | Mai Quốc Lợi | Giả lập chuột/bàn phím bằng Robot; Server quản lý kết nối, nhận sự kiện | #22 (chờ duyệt) |
 
 ### Phần đã hoàn thành của Người 1 (Nguyễn Thiếu Bảo - 2380614494)
 
@@ -120,8 +120,12 @@ src/pkg26/pkg27/hk1b/t2/ca12/pkg23dthe5_nhom05/
 ├── common/
 │   ├── Packet.java              # Gói tin (loại gói, dữ liệu)
 │   ├── PacketType.java          # Mã loại gói tin
-│   └── PacketIO.java            # Ghi/đọc gói tin, đổi số nguyên <-> byte
+│   ├── PacketIO.java            # Ghi/đọc gói tin, đổi số nguyên <-> byte
+│   └── ClipboardCodec.java      # Mã hoá/giải mã clipboard UTF-8, giới hạn 64 KB (Issue #15)
 ├── server/
+│   ├── RemoteServer.java
+│   ├── EventReceiver.java
+│   ├── InputController.java
 │   ├── capture/
 │   │   └── ScreenCapture.java   # Chụp màn hình bằng Robot (chọn màn hình: PR #23 chờ duyệt)
 │   ├── media/
@@ -133,6 +137,7 @@ src/pkg26/pkg27/hk1b/t2/ca12/pkg23dthe5_nhom05/
 │   │   ├── RemoteClient.java    # Kết nối TCP
 │   │   ├── FrameReceiver.java   # Nhận SCREEN_INFO + FRAME, giải nén JPEG
 │   │   ├── EventSender.java     # Gửi sự kiện chuột/bàn phím (Issue #10)
+│   │   ├── ClipboardSync.java   # Gửi/yêu cầu clipboard qua TCP (Issue #15)
 │   │   └── ConnectionStats.java # Tính FPS, băng thông, độ trễ (Issue #13)
 │   └── ui/
 │       ├── RemoteClientFrame.java   # Giao diện Swing: nhập IP/cổng, FPS/độ trễ/băng thông, F11 toàn màn hình, tự kết nối lại
@@ -140,7 +145,7 @@ src/pkg26/pkg27/hk1b/t2/ca12/pkg23dthe5_nhom05/
 └── demo/                        # Chương trình chạy thử: Demo, Issue4Test, Issue12Test
 ```
 
-- Phần còn thiếu của Issue #11 (`RemoteServer`, `EventReceiver`, `InputController`) sẽ được thêm vào `server/network`, `server/input` (hoặc vị trí nhóm thống nhất khi làm Issue #11).
+- `RemoteServer` nhận kết nối, khởi chạy `FrameSender` và dùng `EventReceiver` để chuyển sự kiện đến `InputController`.
 
 ## Giao thức gói tin
 
@@ -158,15 +163,44 @@ Mỗi gói gồm: `1 byte loại gói` + `4 byte độ dài dữ liệu` + `dữ
 | 8 | `KEY_RELEASE` | Client -> Server | `[mã phím]` |
 | 9 | `AUTH` | Client -> Server | Mật khẩu (nâng cấp) |
 | 10 | `AUTH_RESULT` | Server -> Client | `1` = đúng, `0` = sai (nâng cấp) |
+| 11 | `CLIPBOARD_SET` | Client -> Server | Nội dung clipboard của Client (UTF-8, tối đa 64 KB) |
+| 12 | `CLIPBOARD_GET` | Client -> Server | Rỗng — yêu cầu lấy clipboard của Server |
+| 13 | `CLIPBOARD_DATA` | Server -> Client | Nội dung clipboard của Server (UTF-8, tối đa 64 KB) |
 
 - Mã nút chuột: `1` = trái, `2` = giữa, `3` = phải.
 - Mã phím dùng `java.awt.event.KeyEvent` keyCode.
+- Clipboard: mã 11–13 do Issue #15 đề xuất (cần nhóm thống nhất). Giới hạn 64 KB (`ClipboardCodec.MAX_CLIPBOARD_BYTES`), mã hoá UTF-8. Phía Server cần xử lý `CLIPBOARD_SET` (đặt clipboard máy Server) và trả lời `CLIPBOARD_GET` bằng `CLIPBOARD_DATA`.
 - Cổng mặc định: `12345`.
 - Ảnh `FRAME` có thể được thu nhỏ tối đa còn chiều rộng `1280` px (hoặc theo `setTargetSize` của `FrameSender`, PR #23 chờ duyệt). Client vẫn dùng `SCREEN_INFO` (kích thước gốc) để quy đổi tọa độ chuột.
 
 > Không tự ý sửa đổi loại gói hoặc cấu trúc gói trong `common`. Nếu cần thay đổi, báo cả nhóm trước.
 
 ## Cách chạy
+
+### Thiết lập TLS và mật khẩu cho Issue #14
+
+Trên Server, mở PowerShell có JDK 21 trong PATH. Thay IP ví dụ bằng IPv4 của máy Server. Chỉ tạo khóa một lần. Mật khẩu kho khóa và PIN điều khiển cần khác nhau.
+
+```powershell
+$dir = Join-Path $HOME '.nhom05'
+New-Item -ItemType Directory -Force $dir
+$ip = '192.168.1.10'
+keytool -genkeypair -alias server -keyalg RSA -keysize 3072 -validity 365 -storetype PKCS12 -keystore "$dir/server.p12" -dname "CN=NHOM05" -ext "SAN=DNS:localhost,IP:127.0.0.1,IP:$ip"
+keytool -exportcert -alias server -keystore "$dir/server.p12" -file "$dir/server.cer"
+```
+
+Chép riêng chứng chỉ công khai `server.cer` qua kênh tin cậy vào `$HOME\.nhom05` trên Client. Giữ `server.p12` trên Server. Khi IP thay đổi, tạo chứng chỉ mới có IP đúng và cập nhật bản trên Client.
+
+Trong cửa sổ PowerShell chạy Server, đặt hai biến sau mỗi lần mở phiên mới. Dùng mật khẩu/PIN từ 6 đến 256 byte UTF-8.
+
+```powershell
+$env:REMOTE_STORE_PASSWORD = [Net.NetworkCredential]::new('', (Read-Host 'Mật khẩu server.p12' -AsSecureString)).Password
+$env:REMOTE_PIN = [Net.NetworkCredential]::new('', (Read-Host 'Mật khẩu/PIN điều khiển' -AsSecureString)).Password
+```
+
+Server ghi thời điểm, địa chỉ, kết quả xác thực và ngắt kết nối vào console. Client chỉ nhận hình sau khi TLS và xác thực thành công. Để kiểm tra, thử PIN sai rồi kết nối lại với PIN đúng. Khi thử trên cùng máy, dùng `127.0.0.1`.
+
+### Biên dịch và chạy
 
 - Build bằng NetBeans (lớp chính là `App`) hoặc:
 
@@ -183,12 +217,12 @@ java -cp build/classes pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.App
 
   Hoặc chạy riêng `RemoteClientFrame`: `java -cp build/classes pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.ui.RemoteClientFrame`.
 
-Nhập IP và cổng `12345` của máy Server trên giao diện Client, bấm **Kết nối**.
+Nhập IP, cổng `12345` và mật khẩu/PIN của Server trên giao diện Client, bấm **Kết nối**.
 
-- Chạy Server (máy được điều khiển): **chưa có** lớp `RemoteServer` trên `main` (Issue #11 đang chờ bổ sung). Khi Issue #11 xong, lệnh sẽ là:
+- Chạy Server (máy được điều khiển): mặc định dùng cổng TCP 12345.
 
 ```bash
-java -cp build/classes pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.network.RemoteServer
+java -cp build/classes pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.RemoteServer
 ```
 
 - Chương trình chạy thử (`Demo`, `Issue4Test`, `Issue12Test`): xem [demo/README.md](demo/README.md).
@@ -196,18 +230,18 @@ java -cp build/classes pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.network
 - Chạy trên 2 máy trong cùng mạng LAN:
   1. Hai máy nối cùng một mạng Wi-Fi/LAN.
   2. Trên máy Server, chạy `ipconfig` (Windows) để lấy địa chỉ IPv4 (ví dụ `192.168.1.10`). Nếu Windows Firewall hỏi, cho phép Java/JDK ở mạng riêng.
-  3. Trên máy Client, nhập IP đó và cổng `12345`, bấm **Kết nối**.
+  3. Trên máy Client, nhập IP đó, cổng `12345` và PIN, bấm **Kết nối**.
   4. Nếu không kết nối được: kiểm tra firewall của máy Server và thử `ping <IP máy Server>` từ máy Client.
 
 ## Kiểm thử đã chạy
 
-Chi tiết ở `PLAN.md` mục 12. Tóm tắt: đã chạy thử trên 1 máy (loopback) cho giao thức gói tin, chụp/nén/gửi khung hình, bỏ qua khung trùng lặp, thu nhỏ ảnh, tự chỉnh JPEG/FPS, nhiều Client và chọn màn hình. Chưa kiểm thử thật giữa 2 máy LAN vì Server chưa có `RemoteServer` (Issue #11).
+Chi tiết ở `PLAN.md` mục 12. Tóm tắt: đã chạy thử trên 1 máy (loopback) cho giao thức gói tin, chụp/nén/gửi khung hình, bỏ qua khung trùng lặp, thu nhỏ ảnh, tự chỉnh JPEG/FPS, nhiều Client và chọn màn hình. Chưa kiểm thử thật giữa 2 máy LAN.
 
 ## Kịch bản demo
 
 1. **Chuẩn bị:** build trên cả 2 máy (hoặc 1 máy), kết nối cùng mạng LAN.
-2. **Server:** chạy `RemoteServer` trên máy Server (sau khi Issue #11 hoàn thành).
-3. **Client:** chạy `RemoteClientFrame`, nhập IP + cổng `12345`, bấm **Kết nối**.
+2. **Server:** chạy `RemoteServer` trên máy Server.
+3. **Client:** chạy `RemoteClientFrame`, nhập IP, cổng `12345` và PIN, bấm **Kết nối**.
 4. **T2 – truyền khung hình:** mở/chuyển cửa sổ trên Server; hình trên Client cập nhật liên tục và giữ đúng tỷ lệ khi kéo giãn cửa sổ Client.
 5. **T3–T5 – điều khiển:** di chuyển chuột, click, gõ phím trên Client; kiểm tra chuột/phím trên Server thực hiện đúng (sau khi Issue #10, #11 hoàn thành).
 6. **T6 – ngắt kết nối:** bấm **Ngắt kết nối** hoặc đóng cửa sổ Client; Server phải còn chạy và nhận Client mới.
