@@ -10,9 +10,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
-import java.net.InetAddress;
-import java.net.ServerSocket;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -20,6 +19,8 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.imageio.ImageIO;
+import javax.net.ssl.SSLServerSocket;
+import javax.net.ssl.SSLSocket;
 import javax.swing.SwingUtilities;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.network.EventSender;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.network.FrameReceiver;
@@ -28,13 +29,16 @@ import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.ui.RemoteScreenPanel;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.Packet;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketIO;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketType;
+import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.TlsConfig;
 
 /**
  * Kiểm thử end-to-end phía Client cho Issue #16 (chạy trên 1 máy, loopback).
  *
- * <p>Server giả lập ở đây chỉ gửi SCREEN_INFO + FRAME và đọc các gói sự kiện
- * của Client (vì lớp RemoteServer của Issue #11 chưa có trên main). Bài thử
- * chạy các kịch bản T1–T6, T9 ở phía Client và in kết quả từng kịch bản.</p>
+ * <p>Server giả lập ở đây dùng TLS và xác thực PIN như Server thật: trả lời
+ * AUTH_RESULT, gửi SCREEN_INFO + FRAME và đọc các gói sự kiện của Client.
+ * Cần cấu hình TLS của dự án (~/.nhom05/server.p12, server.cer) và biến môi
+ * trường REMOTE_STORE_PASSWORD. Bài thử chạy các kịch bản T1–T6, T8, T9 ở
+ * phía Client và in kết quả từng kịch bản.</p>
  */
 public class Issue16Test {
 
@@ -42,6 +46,8 @@ public class Issue16Test {
     private static final int SCREEN_H = 1080;
     private static final int IMAGE_W = 1280;
     private static final int IMAGE_H = 720;
+    private static final String PIN = "issue16-pin";
+    private static final String WRONG_PIN = "issue16-sai";
 
     private static boolean ok = true;
 
@@ -53,7 +59,7 @@ public class Issue16Test {
     /** Server giả: gửi SCREEN_INFO + FRAME theo tốc độ cố định, đọc gói từ Client. */
     static class MockServer {
 
-        final ServerSocket server;
+        final SSLServerSocket server;
         final int frameIntervalMs;
         final int maxFramesPerConnection;
         final byte[] screenInfoPacket;
@@ -66,7 +72,7 @@ public class Issue16Test {
         MockServer(int frameIntervalMs, int maxFramesPerConnection) throws IOException {
             this.frameIntervalMs = frameIntervalMs;
             this.maxFramesPerConnection = maxFramesPerConnection;
-            this.server = new ServerSocket(0, 5, InetAddress.getLoopbackAddress());
+            this.server = TlsConfig.listen(0);
             this.screenInfoPacket = packetBytes(PacketType.SCREEN_INFO,
                     PacketIO.toBytes(SCREEN_W, SCREEN_H));
             this.framePacket = packetBytes(PacketType.FRAME, jpegFrame());
@@ -111,7 +117,46 @@ public class Issue16Test {
             return jpg.toByteArray();
         }
 
-        private void handle(Socket s) {
+        private boolean authenticate(SSLSocket s) throws IOException {
+            s.setSoTimeout(10000);
+            s.startHandshake();
+            DataInputStream in = new DataInputStream(s.getInputStream());
+            byte type = in.readByte();
+            int length = in.readInt();
+            if (length < 0 || length > 256) {
+                throw new IOException("Độ dài PIN không hợp lệ: " + length);
+            }
+            String supplied = "";
+            byte[] pin = new byte[length];
+            try {
+                in.readFully(pin);
+                if (type == PacketType.AUTH && length > 0) {
+                    supplied = new String(pin, StandardCharsets.UTF_8);
+                }
+            } finally {
+                java.util.Arrays.fill(pin, (byte) 0);
+            }
+            boolean valid = PIN.equals(supplied);
+            PacketIO.writePacket(new DataOutputStream(s.getOutputStream()),
+                    PacketType.AUTH_RESULT, new byte[]{(byte) (valid ? 1 : 0)});
+            s.setSoTimeout(0);
+            return valid;
+        }
+
+        private void handle(Socket socket) {
+            SSLSocket s = (SSLSocket) socket;
+            try {
+                if (!authenticate(s)) {
+                    s.close();
+                    return;
+                }
+            } catch (IOException e) {
+                try {
+                    s.close();
+                } catch (IOException ignored) {
+                }
+                return;
+            }
             Thread writer = new Thread(() -> {
                 try {
                     DataOutputStream out = new DataOutputStream(
@@ -183,8 +228,8 @@ public class Issue16Test {
         volatile BufferedImage lastImage;
         FrameReceiver receiver;
 
-        void start(String host, int port) throws IOException {
-            client.connect(host, port);
+        void start(String host, int port, String pin) throws IOException {
+            client.connect(host, port, pin);
             receiver = new FrameReceiver(client.getInputStream(), new FrameReceiver.Listener() {
                 @Override
                 public void onScreenInfo(int width, int height) {
@@ -205,6 +250,11 @@ public class Issue16Test {
                 }
 
                 @Override
+                public void onClipboardData(byte[] data) {
+                    // Issue16Test không kiểm tra clipboard
+                }
+
+                @Override
                 public void onDisconnected(String reason) {
                     disconnects.add(reason);
                 }
@@ -219,7 +269,7 @@ public class Issue16Test {
             // ---------- T1: kết nối và hiện màn hình trong 2 giây ----------
             ClientSession session = new ClientSession();
             long t0 = System.nanoTime();
-            session.start("127.0.0.1", server.port());
+            session.start("127.0.0.1", server.port(), PIN);
             boolean gotScreen = session.screenInfo.await(2, TimeUnit.SECONDS);
             boolean gotFrame = session.firstFrame.await(2, TimeUnit.SECONDS);
             long firstFrameMs = (session.firstFrameAtNanos - t0) / 1_000_000L;
@@ -366,7 +416,7 @@ public class Issue16Test {
             // Ở đây kiểm tra phần Client: kết nối mới tới cùng Server nhận được khung hình tiếp.
             ClientSession second = new ClientSession();
             long reconnectStart = System.nanoTime();
-            second.start("127.0.0.1", server.port());
+            second.start("127.0.0.1", server.port(), PIN);
             boolean reconnected = second.firstFrame.await(2, TimeUnit.SECONDS);
             long reconnectMs = (second.firstFrameAtNanos - reconnectStart) / 1_000_000L;
             boolean t9 = reconnected && server.connections.get() == 2 && reconnectMs <= 2000;
@@ -375,9 +425,21 @@ public class Issue16Test {
             second.receiver.shutdown();
             second.client.disconnect();
 
-            // ---------- T7, T8: không tự động kiểm tra được ở đây ----------
-            System.out.println("T7: cần chạy tay trên 2 máy trong cùng mạng LAN (chưa có RemoteServer trên main)");
-            System.out.println("T8: chưa làm - nâng cấp A7 (mật khẩu/PIN) chưa có ở Server và Client");
+            // ---------- T8: sai mật khẩu/PIN bị từ chối ----------
+            ClientSession wrong = new ClientSession();
+            String rejectMessage = null;
+            try {
+                wrong.start("127.0.0.1", server.port(), WRONG_PIN);
+            } catch (IOException e) {
+                rejectMessage = e.getMessage();
+            }
+            boolean t8 = rejectMessage != null
+                    && rejectMessage.contains("Mật khẩu/PIN không đúng");
+            result("T8", t8, "nhập sai PIN -> Server từ chối, Client báo \""
+                    + rejectMessage + "\"");
+
+            // ---------- T7: cần chạy tay trên 2 máy LAN ----------
+            System.out.println("T7: cần chạy tay trên 2 máy trong cùng mạng LAN (RemoteServer đã có trên main)");
         } finally {
             server.close();
         }

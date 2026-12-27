@@ -32,13 +32,15 @@ java -cp "build/classes;build/demo-classes" Issue12Test
 
 Kết quả mong đợi: dòng cuối là `ISSUE12_OK`.
 
-- `Issue16Test` – kiểm thử end-to-end phía Client (Issue #16): T1 kết nối và hiện màn hình, T2 FPS, T3–T5 gửi sự kiện chuột/phím, T6 báo mất kết nối, T9 kết nối lại. Server giả lập chạy trên loopback nên không cần mạng LAN hay `RemoteServer`:
+- `Issue16Test` – kiểm thử end-to-end phía Client (Issue #16): T1 kết nối và hiện màn hình, T2 FPS, T3–T5 gửi sự kiện chuột/phím, T6 báo mất kết nối, T8 sai PIN bị từ chối, T9 kết nối lại. Server giả lập chạy trên loopback, dùng TLS và xác thực PIN như Server thật nên cần cấu hình TLS như mục "Thiết lập TLS và mật khẩu cho Issue #14" trong `README.md` (có `~/.nhom05/server.p12` và `server.cer`) và đặt biến `REMOTE_STORE_PASSWORD`:
 
 ```bash
-java -cp "build/classes;build/demo-classes" Issue16Test
+REMOTE_STORE_PASSWORD=mat_khau_kho java -cp "build/classes;build/demo-classes" Issue16Test
 ```
 
-Kết quả mong đợi: các dòng T1–T6, T9 đều `OK` và dòng cuối là `ISSUE16_OK`. T7 (2 máy LAN) và T8 (mật khẩu/PIN) chưa kiểm tra tự động được.
+Trên PowerShell: `$env:REMOTE_STORE_PASSWORD = 'mat_khau_kho'` rồi chạy lệnh `java`.
+
+Kết quả mong đợi: các dòng T1–T6, T8, T9 đều `OK` và dòng cuối là `ISSUE16_OK`. T7 (2 máy LAN) cần chạy tay trên 2 máy.
 
 - `Demo` – chụp màn hình thật và gửi 5 khung JPEG qua loopback; cần truyền thư mục để lưu ảnh:
 
