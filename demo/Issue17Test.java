@@ -6,8 +6,13 @@ import java.awt.Graphics2D;
 import java.awt.MouseInfo;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.Toolkit;
+import java.awt.datatransfer.Clipboard;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.StringSelection;
 import java.awt.image.BufferedImage;
 import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.EOFException;
@@ -20,6 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.imageio.ImageIO;
 import javax.net.ssl.SSLServerSocket;
 import javax.net.ssl.SSLSocket;
+import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.ClipboardCodec;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.Packet;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketIO;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketType;
@@ -142,10 +148,12 @@ public class Issue17Test {
                 if (!authenticate(client)) {
                     return;
                 }
-                FrameSender sender = new FrameSender(client, capture);
+                DataOutputStream out = new DataOutputStream(
+                        new BufferedOutputStream(client.getOutputStream()));
+                FrameSender sender = new FrameSender(client, capture, out);
                 sender.setSkipUnchangedFrames(false);
                 try (InputController.Session session = input.openSession()) {
-                    EventReceiver receiver = new EventReceiver(client.getInputStream(), session);
+                    EventReceiver receiver = new EventReceiver(client.getInputStream(), session, out);
                     sender.start();
                     receiver.receive();
                 } finally {
@@ -208,6 +216,25 @@ public class Issue17Test {
             } catch (IOException ignored) {
             }
         }
+    }
+
+    /** Chờ clipboard máy Server có đúng nội dung cần tìm (tối đa ms mili giây). */
+    private static boolean waitForClipboard(String expected, long timeoutMs)
+            throws InterruptedException {
+        long end = System.nanoTime() + timeoutMs * 1_000_000L;
+        while (System.nanoTime() < end) {
+            try {
+                Clipboard cb = Toolkit.getDefaultToolkit().getSystemClipboard();
+                if (cb.isDataFlavorAvailable(DataFlavor.stringFlavor)
+                        && expected.equals(cb.getData(DataFlavor.stringFlavor))) {
+                    return true;
+                }
+            } catch (Exception ignored) {
+                // Clipboard đang bị chiếm, thử lại.
+            }
+            Thread.sleep(30);
+        }
+        return false;
     }
 
     public static void main(String[] args) throws Exception {
@@ -290,6 +317,60 @@ public class Issue17Test {
             }
             result("Sự kiện", alive,
                     "Server nhận MOUSE_MOVE (vùng hợp lệ và ngoài màn hình) và bỏ qua gói sai, phiên vẫn gửi khung");
+
+            // ---------- Clipboard: CLIPBOARD_SET, CLIPBOARD_GET ----------
+            String originalClipboard = null;
+            try {
+                Clipboard cb = Toolkit.getDefaultToolkit().getSystemClipboard();
+                if (cb.isDataFlavorAvailable(DataFlavor.stringFlavor)) {
+                    Object data = cb.getData(DataFlavor.stringFlavor);
+                    if (data != null) {
+                        originalClipboard = data.toString();
+                    }
+                }
+            } catch (Exception ignored) {
+                // Không đọc được clipboard ban đầu thì bỏ qua việc khôi phục.
+            }
+            try {
+                // 1. Client gửi CLIPBOARD_SET -> clipboard máy Server đổi theo.
+                String clientText = "Issue17Test clipboard " + System.nanoTime();
+                PacketIO.writePacket(client.out, PacketType.CLIPBOARD_SET,
+                        ClipboardCodec.encode(clientText));
+                boolean clipSet = waitForClipboard(clientText, 2000);
+
+                // 2. Gói CLIPBOARD_SET sai định dạng (không phải UTF-8) bị bỏ qua.
+                PacketIO.writePacket(client.out, PacketType.CLIPBOARD_SET,
+                        new byte[]{(byte) 0xFF, (byte) 0xFE});
+                Thread.sleep(250);
+                boolean stillSet = clipSet && waitForClipboard(clientText, 500);
+
+                // 3. Client gửi CLIPBOARD_GET -> nhận CLIPBOARD_DATA đúng nội dung.
+                String serverText = "Server clipboard " + System.nanoTime();
+                Toolkit.getDefaultToolkit().getSystemClipboard()
+                        .setContents(new StringSelection(serverText), null);
+                PacketIO.writePacket(client.out, PacketType.CLIPBOARD_GET, new byte[0]);
+                boolean clipGet = false;
+                long deadline2 = System.nanoTime() + 2_000_000_000L;
+                while (System.nanoTime() < deadline2) {
+                    Packet packet = client.read();
+                    if (packet.type() == PacketType.CLIPBOARD_DATA) {
+                        clipGet = serverText.equals(ClipboardCodec.decode(packet.data()));
+                        break;
+                    }
+                }
+                result("Clipboard", clipSet && stillSet && clipGet,
+                        "CLIPBOARD_SET đặt đúng clipboard Server, gói sai bị bỏ qua, "
+                        + "CLIPBOARD_GET nhận lại đúng CLIPBOARD_DATA");
+            } finally {
+                if (originalClipboard != null) {
+                    try {
+                        Toolkit.getDefaultToolkit().getSystemClipboard()
+                                .setContents(new StringSelection(originalClipboard), null);
+                    } catch (Exception ignored) {
+                        // Không khôi phục được clipboard ban đầu.
+                    }
+                }
+            }
 
             // ---------- T6: Client ngắt kết nối giữa chừng ----------
             client.close();

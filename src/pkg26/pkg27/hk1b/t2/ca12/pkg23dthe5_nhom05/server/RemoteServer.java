@@ -1,6 +1,7 @@
 package pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server;
 
 import java.awt.AWTException;
+import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -81,9 +82,13 @@ public final class RemoteServer {
                 return;
             }
             LOG.info("Xác thực thành công " + peer + " " + client.getSession().getProtocol());
-            FrameSender sender = new FrameSender(client, capture);
+            // Dùng chung một luồng gửi có bộ đệm cho cả FrameSender và
+            // EventReceiver (trả lời gói CLIPBOARD_GET).
+            DataOutputStream out = new DataOutputStream(
+                    new BufferedOutputStream(client.getOutputStream()));
+            FrameSender sender = new FrameSender(client, capture, out);
             try (InputController.Session session = input.openSession()) {
-                EventReceiver receiver = new EventReceiver(client.getInputStream(), session);
+                EventReceiver receiver = new EventReceiver(client.getInputStream(), session, out);
                 sender.start();
                 receiver.receive();
             } finally {
