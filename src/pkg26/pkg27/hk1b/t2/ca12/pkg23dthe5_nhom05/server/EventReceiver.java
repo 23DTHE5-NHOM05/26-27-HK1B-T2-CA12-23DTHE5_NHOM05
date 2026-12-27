@@ -2,20 +2,39 @@ package pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server;
 
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.logging.Logger;
+import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.ClipboardCodec;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketIO;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketType;
 
-/** Đọc và kiểm tra các gói sự kiện của một Client. */
+/**
+ * Đọc và kiểm tra các gói sự kiện của một Client.
+ *
+ * <p>Cũng xử lý gói clipboard: {@link PacketType#CLIPBOARD_SET} đặt nội dung
+ * clipboard của máy Server, {@link PacketType#CLIPBOARD_GET} được trả lời bằng
+ * gói {@link PacketType#CLIPBOARD_DATA}. Gói trả lời được ghi qua cùng luồng
+ * gửi với {@code FrameSender}; mọi lệnh ghi đều khoá trên đối tượng
+ * {@code out} để gói clipboard và gói FRAME không xen nhau.</p>
+ */
 final class EventReceiver {
+
+    private static final Logger LOG = Logger.getLogger(EventReceiver.class.getName());
 
     private final DataInputStream in;
     private final InputController.Session input;
+    private final DataOutputStream out;
 
     EventReceiver(InputStream in, InputController.Session input) {
+        this(in, input, null);
+    }
+
+    EventReceiver(InputStream in, InputController.Session input, DataOutputStream out) {
         this.in = new DataInputStream(new BufferedInputStream(in));
         this.input = input;
+        this.out = out;
     }
 
     void receive() throws IOException {
@@ -24,6 +43,22 @@ final class EventReceiver {
             int length = in.readInt();
             if (length < 0 || length > PacketIO.MAX_PAYLOAD_SIZE) {
                 throw new IOException("Độ dài gói không hợp lệ: " + length);
+            }
+
+            if (type == PacketType.CLIPBOARD_SET) {
+                byte[] data = in.readNBytes(length);
+                try {
+                    ServerClipboard.setText(ClipboardCodec.decode(data));
+                    LOG.info("Đã đặt clipboard máy Server từ Client (" + data.length + " byte)");
+                } catch (IOException | RuntimeException e) {
+                    LOG.warning("Bỏ qua gói CLIPBOARD_SET không hợp lệ: " + e.getMessage());
+                }
+                continue;
+            }
+            if (type == PacketType.CLIPBOARD_GET) {
+                in.skipNBytes(length);
+                sendClipboard();
+                continue;
             }
 
             int expectedLength = switch (type) {
@@ -52,5 +87,26 @@ final class EventReceiver {
                 // Robot từ chối mã phím không hợp lệ. Tiếp tục đọc gói tiếp theo.
             }
         }
+    }
+
+    /**
+     * Gửi clipboard hiện tại của máy Server cho Client. Nếu clipboard trống
+     * hoặc không đọc được thì gửi gói rỗng để Client báo "đang trống".
+     */
+    private void sendClipboard() throws IOException {
+        if (out == null) {
+            return;
+        }
+        byte[] payload;
+        try {
+            payload = ClipboardCodec.encode(ServerClipboard.getText());
+        } catch (IOException | RuntimeException e) {
+            LOG.warning("Không đọc được clipboard máy Server: " + e.getMessage());
+            payload = new byte[0];
+        }
+        synchronized (out) {
+            PacketIO.writePacket(out, PacketType.CLIPBOARD_DATA, payload);
+        }
+        LOG.info("Đã gửi clipboard máy Server cho Client (" + payload.length + " byte)");
     }
 }

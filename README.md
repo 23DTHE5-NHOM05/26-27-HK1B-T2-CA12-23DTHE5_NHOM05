@@ -86,7 +86,7 @@ Quy tắc duyệt:
 
 - **Đã merge:** Issue #1 (PR #5), #2 (PR #6), #3 (PR #7), #4 (PR #19), #8 (PR #20), #9 (PR #21), #10 (PR #27), #11 (PR #22), #12 (PR #23), #13 (PR #28), #14 (PR #31), #15 (PR #29), #16 (PR #30), #17 (PR #32), #18 (PR #24), #25 (PR #26).
 - Tất cả Issue trong kế hoạch đã merge và đóng.
-- Trên `main` chạy được cả Server và Client: Server chụp màn hình, nén JPEG, gửi khung hình, xác thực PIN, mã hóa TLS 1.3, ghi log và giả lập chuột/bàn phím; Client nhận, hiển thị khung hình, gửi sự kiện chuột/bàn phím, hiển thị FPS/độ trễ/băng thông, F11 toàn màn hình, tự kết nối lại và đồng bộ clipboard (phía Client).
+- Trên `main` chạy được cả Server và Client: Server chụp màn hình, nén JPEG, gửi khung hình, xác thực PIN, mã hóa TLS 1.3, ghi log và giả lập chuột/bàn phím; Client nhận, hiển thị khung hình, gửi sự kiện chuột/bàn phím, hiển thị FPS/độ trễ/băng thông, F11 toàn màn hình, tự kết nối lại và đồng bộ clipboard.
 
 ## Thành viên và bảng đóng góp
 
@@ -121,7 +121,8 @@ src/pkg26/pkg27/hk1b/t2/ca12/pkg23dthe5_nhom05/
 │   └── ClipboardCodec.java      # Mã hoá/giải mã clipboard UTF-8, giới hạn 64 KB (Issue #15)
 ├── server/
 │   ├── RemoteServer.java        # Nhận kết nối, xác thực PIN, ghi log, chạy FrameSender/EventReceiver
-│   ├── EventReceiver.java       # Đọc và kiểm tra gói sự kiện
+│   ├── EventReceiver.java       # Đọc và kiểm tra gói sự kiện, xử lý gói clipboard (Issue #35)
+│   ├── ServerClipboard.java     # Đọc/ghi clipboard văn bản của máy Server (Issue #35)
 │   ├── InputController.java     # Giả lập chuột/bàn phím bằng Robot
 │   ├── capture/
 │   │   └── ScreenCapture.java   # Chụp màn hình bằng Robot (chọn màn hình)
@@ -166,7 +167,7 @@ Mỗi gói gồm: `1 byte loại gói` + `4 byte độ dài dữ liệu` + `dữ
 
 - Mã nút chuột: `1` = trái, `2` = giữa, `3` = phải.
 - Mã phím dùng `java.awt.event.KeyEvent` keyCode.
-- Clipboard: mã 11–13 do Issue #15 đề xuất (cần nhóm thống nhất). Giới hạn 64 KB (`ClipboardCodec.MAX_CLIPBOARD_BYTES`), mã hoá UTF-8. Phía Server cần xử lý `CLIPBOARD_SET` (đặt clipboard máy Server) và trả lời `CLIPBOARD_GET` bằng `CLIPBOARD_DATA`.
+- Clipboard: mã 11–13 do Issue #15 đề xuất (cần nhóm thống nhất). Giới hạn 64 KB (`ClipboardCodec.MAX_CLIPBOARD_BYTES`), mã hoá UTF-8. Server xử lý `CLIPBOARD_SET` (đặt clipboard máy Server) và trả lời `CLIPBOARD_GET` bằng `CLIPBOARD_DATA` (Issue #35).
 - Cổng mặc định: `12345`.
 - Ảnh `FRAME` có thể được thu nhỏ tối đa còn chiều rộng `1280` px (hoặc theo `setTargetSize` của `FrameSender`, PR #23). Client vẫn dùng `SCREEN_INFO` (kích thước gốc) để quy đổi tọa độ chuột.
 
@@ -232,7 +233,7 @@ java -cp build/classes pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.RemoteS
 
 ## Kiểm thử đã chạy
 
-Chi tiết ở `PLAN.md` mục 12. Tóm tắt: đã chạy thử trên 1 máy (loopback) cho giao thức gói tin, chụp/nén/gửi khung hình, bỏ qua khung trùng lặp, thu nhỏ ảnh, tự chỉnh JPEG/FPS, nhiều Client, chọn màn hình, TLS 1.3 + PIN, kiểm thử end-to-end phía Client (`Issue16Test`: T1–T6, T8, T9) và phía Server (`Issue17Test`: T1, T2, T6, T8, T9). Chưa kiểm thử thật giữa 2 máy LAN (T7).
+Chi tiết ở `PLAN.md` mục 12. Tóm tắt: đã chạy thử trên 1 máy (loopback) cho giao thức gói tin, chụp/nén/gửi khung hình, bỏ qua khung trùng lặp, thu nhỏ ảnh, tự chỉnh JPEG/FPS, nhiều Client, chọn màn hình, TLS 1.3 + PIN, kiểm thử end-to-end phía Client (`Issue16Test`: T1–T6, T8, T9), phía Server (`Issue17Test`: T1, T2, T6, T8, T9) và đồng bộ clipboard (`Issue17Test`: `CLIPBOARD_SET`/`CLIPBOARD_GET`). Chưa kiểm thử thật giữa 2 máy LAN (T7).
 
 ## Kịch bản demo
 

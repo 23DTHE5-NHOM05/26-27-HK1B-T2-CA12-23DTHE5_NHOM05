@@ -13,9 +13,9 @@ import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketType;
  * {@link FrameReceiver}. Mọi lệnh ghi đều khoá trên chính đối tượng
  * {@code out} để gói sự kiện và gói clipboard không xen nhau.</p>
  *
- * <p>Phía Server cần xử lý: nhận {@link PacketType#CLIPBOARD_SET} để đặt
+ * <p>Phía Server xử lý: nhận {@link PacketType#CLIPBOARD_SET} để đặt
  * clipboard của máy Server, và trả lời {@link PacketType#CLIPBOARD_GET} bằng
- * gói {@link PacketType#CLIPBOARD_DATA}.</p>
+ * gói {@link PacketType#CLIPBOARD_DATA} (Issue #35).</p>
  */
 public class ClipboardSync {
 

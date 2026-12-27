@@ -52,6 +52,7 @@ public class FrameSender extends Thread {
 
     private final Socket socket;
     private final ScreenCapture capture;
+    private final DataOutputStream sharedOut;
     private volatile int targetFps = DEFAULT_FPS;
     private volatile int activeFps = DEFAULT_FPS;
     private volatile float jpegQuality = DEFAULT_JPEG_QUALITY;
@@ -69,9 +70,20 @@ public class FrameSender extends Thread {
      * @param capture bộ chụp màn hình của Server
      */
     public FrameSender(Socket socket, ScreenCapture capture) {
+        this(socket, capture, null);
+    }
+
+    /**
+     * @param socket kết nối TCP tới Client
+     * @param capture bộ chụp màn hình của Server
+     * @param out luồng gửi dùng chung với {@code EventReceiver} (ví dụ để trả
+     * lời gói clipboard), hoặc {@code null} để tự tạo luồng gửi mới
+     */
+    public FrameSender(Socket socket, ScreenCapture capture, DataOutputStream out) {
         super("FrameSender-" + socket.getRemoteSocketAddress());
         this.socket = socket;
         this.capture = capture;
+        this.sharedOut = out;
         setDaemon(true);
     }
 
@@ -181,9 +193,12 @@ public class FrameSender extends Thread {
 
     @Override
     public void run() {
-        try (Socket clientSocket = socket;
-                DataOutputStream out = new DataOutputStream(
-                        new BufferedOutputStream(clientSocket.getOutputStream()))) {
+        try (Socket clientSocket = socket) {
+            DataOutputStream out = sharedOut;
+            if (out == null) {
+                out = new DataOutputStream(
+                        new BufferedOutputStream(clientSocket.getOutputStream()));
+            }
 
             clientSocket.setTcpNoDelay(true);
             sendScreenInfo(out);
@@ -203,7 +218,9 @@ public class FrameSender extends Thread {
 
                 image = scaleIfNeeded(image);
                 byte[] jpeg = ImageEncoder.encodeJpeg(image, activeJpegQuality);
-                PacketIO.writePacket(out, PacketType.FRAME, jpeg);
+                synchronized (out) {
+                    PacketIO.writePacket(out, PacketType.FRAME, jpeg);
+                }
 
                 if (pixels != null) {
                     lastSentMaxWidth = limitWidth;
@@ -288,8 +305,10 @@ public class FrameSender extends Thread {
      * Gửi kích thước màn hình gốc để Client biết cách quy đổi tọa độ chuột.
      */
     private void sendScreenInfo(DataOutputStream out) throws IOException {
-        PacketIO.writePacket(out, PacketType.SCREEN_INFO,
-                PacketIO.toBytes(capture.getScreenWidth(), capture.getScreenHeight()));
+        synchronized (out) {
+            PacketIO.writePacket(out, PacketType.SCREEN_INFO,
+                    PacketIO.toBytes(capture.getScreenWidth(), capture.getScreenHeight()));
+        }
     }
 
     /**

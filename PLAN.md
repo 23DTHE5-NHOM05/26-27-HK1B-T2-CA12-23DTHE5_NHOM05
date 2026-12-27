@@ -156,6 +156,7 @@ y = panelY * screenH / panelHeight
     │   └── ClipboardCodec.java // Mã hoá/giải mã clipboard UTF-8
     ├── server/
     │   ├── RemoteServer.java  // Nhận kết nối, xác thực PIN, ghi log
+    │   ├── ServerClipboard.java // Đọc/ghi clipboard máy Server (Issue #35)
     │   ├── EventReceiver.java // Đọc và kiểm tra gói sự kiện
     │   ├── InputController.java // Giả lập chuột/bàn phím bằng Robot
     │   ├── capture/
@@ -419,6 +420,7 @@ Cả 3 người xác nhận các điểm sau trong Tuần 1:
 | T1, T2 | Client nhận và hiển thị khung hình giữ tỷ lệ (Issue #9) | `FrameReceiver` + `RemoteScreenPanel` với Server giả (ảnh 320×180; khung 800×600 vẽ 800×450, khung 300×300 vẽ 300×169) | `ISSUE9_OK` |
 | T1–T6, T8, T9 (phía Client) | Kết nối TLS + PIN, nhận `SCREEN_INFO` + khung hình, FPS, điều khiển chuột/phím, báo mất kết nối, sai PIN bị từ chối, kết nối lại (Issue #16) | `Issue16Test` (Server giả lập TLS + PIN trên loopback, cần cấu hình TLS như README): T1 khung hình đầu sau 792 ms; T2 19,3 FPS; T3 chuột (400,300) → Server (960,540); T4 click trái/phải đúng tọa độ; T5 phím H mã 72; T6 báo "Server đã đóng kết nối"; T8 sai PIN Client báo "Mật khẩu/PIN không đúng"; T9 kết nối lại nhận khung hình sau 134 ms | `ISSUE16_OK` |
 | T1, T2, T6, T8, T9 (phía Server) | Server thật (TLS + PIN + `ScreenCapture` + `FrameSender` + `EventReceiver`) nhận Client, gửi khung, dọn phiên khi ngắt, kết nối lại; xử lý `MOUSE_MOVE` và gói sai định dạng (Issue #17) | `Issue17Test`: T8 sai PIN → `AUTH_RESULT` = 0, Server đóng kết nối; T1 FRAME đầu sau 350 ms (JPEG 1280×800 từ màn hình 1536×960); T6 dọn phiên về 0, Server vẫn chạy; T9 kết nối lại nhận khung sau 221 ms; T2 20,0 FPS với ảnh thử 640×360 | `ISSUE17_OK` |
+| Clipboard (phía Server) | Server xử lý `CLIPBOARD_SET`/`CLIPBOARD_GET` (Issue #35) | `Issue17Test`: `CLIPBOARD_SET` đặt đúng clipboard máy Server, gói sai UTF-8 bị bỏ qua, `CLIPBOARD_GET` trả đúng `CLIPBOARD_DATA` | `ISSUE17_OK` |
 | T7 | Chạy giữa 2 máy LAN | chưa chạy | Chưa có kết quả — cần chạy tay trên 2 máy LAN |
 
 > Ghi chú: `Demo`, `Issue4Test`, `Issue12Test`, `Issue16Test`, `Issue17Test` là chương trình chạy thử đặt trong thư mục `demo/`. `Issue16Test` và `Issue17Test` cần cấu hình TLS (`~/.nhom05/server.p12`, `server.cer`) và biến `REMOTE_STORE_PASSWORD`; xem `demo/README.md`.
@@ -427,4 +429,4 @@ Cả 3 người xác nhận các điểm sau trong Tuần 1:
 
 - Đã merge: Issue #1 (PR #5), #2 (PR #6), #3 (PR #7), #4 (PR #19), #8 (PR #20), #9 (PR #21), #10 (PR #27), #11 (PR #22), #12 (PR #23), #13 (PR #28), #14 (PR #31), #15 (PR #29), #16 (PR #30), #17 (PR #32), #18 (PR #24), #25 (PR #26).
 - Tất cả Issue trong kế hoạch đã merge và đóng.
-- Trên `main` chạy được cả Server và Client; Server có `RemoteServer` với TLS + PIN + ghi log; Client có giao diện, FPS/độ trễ, F11, tự kết nối lại và đồng bộ clipboard (phía Client).
+- Trên `main` chạy được cả Server và Client; Server có `RemoteServer` với TLS + PIN + ghi log và xử lý clipboard; Client có giao diện, FPS/độ trễ, F11, tự kết nối lại và đồng bộ clipboard.
