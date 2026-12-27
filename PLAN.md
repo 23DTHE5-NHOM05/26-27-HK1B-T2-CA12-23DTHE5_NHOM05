@@ -344,8 +344,8 @@ Không dùng máy/tài khoản của người khác để commit. Không commit 
 | #13 | Nâng cấp Client: hiển thị FPS/độ trễ, toàn màn hình và tự kết nối lại | Võ Quốc Trí | enhancement | Tuần 3 | Đã xong (PR #28) |
 | #14 | Nâng cấp Server: xác thực mật khẩu/PIN, mã hóa TLS và ghi log kết nối | Mai Quốc Lợi (2380614788) | enhancement | Tuần 3 | Đã xong (PR #31) |
 | #15 | Nâng cấp Client: đồng bộ clipboard giữa Client và Server | Võ Quốc Trí | enhancement | Tuần 3 | Đã xong (PR #29) |
-| #16 | Kiểm thử end-to-end trên 2 máy LAN (phía Client) và sửa lỗi | Võ Quốc Trí | enhancement | Tuần 4 | Chờ duyệt (PR #30) |
-| #17 | Kiểm thử end-to-end trên 2 máy LAN (phía Server) và sửa lỗi | Mai Quốc Lợi (2380614788) | enhancement | Tuần 4 | Chờ duyệt (PR #32) |
+| #16 | Kiểm thử end-to-end trên 2 máy LAN (phía Client) và sửa lỗi | Võ Quốc Trí | enhancement | Tuần 4 | Đã xong (PR #30) |
+| #17 | Kiểm thử end-to-end trên 2 máy LAN (phía Server) và sửa lỗi | Mai Quốc Lợi (2380614788) | enhancement | Tuần 4 | Đã xong (PR #32) |
 | #18 | Cập nhật README, bảng đóng góp, kịch bản demo và vấn đáp | Nguyễn Thiếu Bảo | documentation | Tuần 4 | Đã xong (PR #24) |
 | #25 | Phân chia lại mã nguồn thành các thư mục rõ ràng | Nguyễn Thiếu Bảo | enhancement | Tuần 4 | Đã xong (PR #26) |
 
@@ -388,8 +388,8 @@ Cập nhật `README.md` ở thư mục gốc, có bảng:
 | MSSV | Họ và Tên | Công việc đã thực hiện | Merge Requests |
 |---|---|---|---|
 | 2380614494 | Nguyễn Thiếu Bảo | Giao thức gói tin dùng chung; chụp màn hình, nén JPEG, gửi khung hình qua TCP; tài liệu dự án; bỏ qua khung hình trùng lặp; thu nhỏ ảnh theo Client, tự chỉnh JPEG/FPS, chọn màn hình; phân chia lại thư mục | #5, #6, #7, #19, #23, #24, #26 |
-| 2380614548 | Võ Quốc Trí | Giao diện Client, kết nối TCP, nhận và hiển thị khung hình giữ đúng tỷ lệ; bắt sự kiện chuột/bàn phím gửi về Server; FPS/độ trễ/băng thông, F11 toàn màn hình, tự kết nối lại; đồng bộ clipboard; kiểm thử end-to-end phía Client | #20, #21, #27, #28, #29, #30 (chờ duyệt) |
-| 2380614788 | Mai Quốc Lợi | Giả lập chuột/bàn phím bằng Robot; Server quản lý kết nối, nhận sự kiện; xác thực PIN, mã hóa TLS 1.3, ghi log; kiểm thử end-to-end phía Server | #22, #31, #32 (chờ duyệt) |
+| 2380614548 | Võ Quốc Trí | Giao diện Client, kết nối TCP, nhận và hiển thị khung hình giữ đúng tỷ lệ; bắt sự kiện chuột/bàn phím gửi về Server; FPS/độ trễ/băng thông, F11 toàn màn hình, tự kết nối lại; đồng bộ clipboard; kiểm thử end-to-end phía Client | #20, #21, #27, #28, #29, #30 |
+| 2380614788 | Mai Quốc Lợi | Giả lập chuột/bàn phím bằng Robot; Server quản lý kết nối, nhận sự kiện; xác thực PIN, mã hóa TLS 1.3, ghi log; kiểm thử end-to-end phía Server | #22, #31, #32 |
 
 ---
 
@@ -425,6 +425,6 @@ Cả 3 người xác nhận các điểm sau trong Tuần 1:
 
 ### 12.2. Trạng thái thực tế trên `main`
 
-- Đã merge: Issue #1 (PR #5), #2 (PR #6), #3 (PR #7), #4 (PR #19), #8 (PR #20), #9 (PR #21), #10 (PR #27), #11 (PR #22), #12 (PR #23), #13 (PR #28), #14 (PR #31), #15 (PR #29), #18 (PR #24), #25 (PR #26).
-- Chờ duyệt: Issue #16 (PR #30 — kiểm thử end-to-end phía Client), Issue #17 (PR #32 — kiểm thử end-to-end phía Server).
+- Đã merge: Issue #1 (PR #5), #2 (PR #6), #3 (PR #7), #4 (PR #19), #8 (PR #20), #9 (PR #21), #10 (PR #27), #11 (PR #22), #12 (PR #23), #13 (PR #28), #14 (PR #31), #15 (PR #29), #16 (PR #30), #17 (PR #32), #18 (PR #24), #25 (PR #26).
+- Tất cả Issue trong kế hoạch đã merge và đóng.
 - Trên `main` chạy được cả Server và Client; Server có `RemoteServer` với TLS + PIN + ghi log; Client có giao diện, FPS/độ trễ, F11, tự kết nối lại và đồng bộ clipboard (phía Client).

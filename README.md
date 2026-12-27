@@ -84,8 +84,8 @@ Quy tắc duyệt:
 
 ## Trạng thái dự án (cập nhật 27/12/2026)
 
-- **Đã merge:** Issue #1 (PR #5), #2 (PR #6), #3 (PR #7), #4 (PR #19), #8 (PR #20), #9 (PR #21), #10 (PR #27), #11 (PR #22), #12 (PR #23), #13 (PR #28), #14 (PR #31), #15 (PR #29), #18 (PR #24), #25 (PR #26).
-- **Chờ duyệt:** Issue #16 (PR #30 — kiểm thử end-to-end phía Client), Issue #17 (PR #32 — kiểm thử end-to-end phía Server).
+- **Đã merge:** Issue #1 (PR #5), #2 (PR #6), #3 (PR #7), #4 (PR #19), #8 (PR #20), #9 (PR #21), #10 (PR #27), #11 (PR #22), #12 (PR #23), #13 (PR #28), #14 (PR #31), #15 (PR #29), #16 (PR #30), #17 (PR #32), #18 (PR #24), #25 (PR #26).
+- Tất cả Issue trong kế hoạch đã merge và đóng.
 - Trên `main` chạy được cả Server và Client: Server chụp màn hình, nén JPEG, gửi khung hình, xác thực PIN, mã hóa TLS 1.3, ghi log và giả lập chuột/bàn phím; Client nhận, hiển thị khung hình, gửi sự kiện chuột/bàn phím, hiển thị FPS/độ trễ/băng thông, F11 toàn màn hình, tự kết nối lại và đồng bộ clipboard (phía Client).
 
 ## Thành viên và bảng đóng góp
@@ -93,8 +93,8 @@ Quy tắc duyệt:
 | MSSV | Họ và Tên | Công việc đã thực hiện | Merge Requests |
 |---|---|---|---|
 | 2380614494 | Nguyễn Thiếu Bảo | Giao thức gói tin dùng chung; chụp màn hình, nén JPEG, gửi khung hình qua TCP; tài liệu dự án; bỏ qua khung hình trùng lặp; thu nhỏ ảnh theo kích thước Client, tự chỉnh JPEG/FPS, chọn màn hình; phân chia lại thư mục | #5, #6, #7, #19, #23, #24, #26 |
-| 2380614548 | Võ Quốc Trí | Giao diện Client, kết nối TCP, nhận và hiển thị khung hình giữ đúng tỷ lệ; bắt sự kiện chuột/bàn phím gửi về Server; FPS/độ trễ/băng thông, F11 toàn màn hình, tự kết nối lại; đồng bộ clipboard; kiểm thử end-to-end phía Client | #20, #21, #27, #28, #29, #30 (chờ duyệt) |
-| 2380614788 | Mai Quốc Lợi | Giả lập chuột/bàn phím bằng Robot; Server quản lý kết nối, nhận sự kiện; xác thực PIN, mã hóa TLS 1.3, ghi log; kiểm thử end-to-end phía Server | #22, #31, #32 (chờ duyệt) |
+| 2380614548 | Võ Quốc Trí | Giao diện Client, kết nối TCP, nhận và hiển thị khung hình giữ đúng tỷ lệ; bắt sự kiện chuột/bàn phím gửi về Server; FPS/độ trễ/băng thông, F11 toàn màn hình, tự kết nối lại; đồng bộ clipboard; kiểm thử end-to-end phía Client | #20, #21, #27, #28, #29, #30 |
+| 2380614788 | Mai Quốc Lợi | Giả lập chuột/bàn phím bằng Robot; Server quản lý kết nối, nhận sự kiện; xác thực PIN, mã hóa TLS 1.3, ghi log; kiểm thử end-to-end phía Server | #22, #31, #32 |
 
 ### Phần đã hoàn thành của Người 1 (Nguyễn Thiếu Bảo - 2380614494)
 
@@ -168,7 +168,7 @@ Mỗi gói gồm: `1 byte loại gói` + `4 byte độ dài dữ liệu` + `dữ
 - Mã phím dùng `java.awt.event.KeyEvent` keyCode.
 - Clipboard: mã 11–13 do Issue #15 đề xuất (cần nhóm thống nhất). Giới hạn 64 KB (`ClipboardCodec.MAX_CLIPBOARD_BYTES`), mã hoá UTF-8. Phía Server cần xử lý `CLIPBOARD_SET` (đặt clipboard máy Server) và trả lời `CLIPBOARD_GET` bằng `CLIPBOARD_DATA`.
 - Cổng mặc định: `12345`.
-- Ảnh `FRAME` có thể được thu nhỏ tối đa còn chiều rộng `1280` px (hoặc theo `setTargetSize` của `FrameSender`, PR #23 chờ duyệt). Client vẫn dùng `SCREEN_INFO` (kích thước gốc) để quy đổi tọa độ chuột.
+- Ảnh `FRAME` có thể được thu nhỏ tối đa còn chiều rộng `1280` px (hoặc theo `setTargetSize` của `FrameSender`, PR #23). Client vẫn dùng `SCREEN_INFO` (kích thước gốc) để quy đổi tọa độ chuột.
 
 > Không tự ý sửa đổi loại gói hoặc cấu trúc gói trong `common`. Nếu cần thay đổi, báo cả nhóm trước.
 
