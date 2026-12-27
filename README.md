@@ -183,8 +183,10 @@ Trên Server, mở PowerShell có JDK 21 trong PATH. Thay IP ví dụ bằng IPv
 ```powershell
 $dir = Join-Path $HOME '.nhom05'
 New-Item -ItemType Directory -Force $dir
-$ip = '192.168.1.10'
-keytool -genkeypair -alias server -keyalg RSA -keysize 3072 -validity 365 -storetype PKCS12 -keystore "$dir/server.p12" -dname "CN=NHOM05" -ext "SAN=DNS:localhost,IP:127.0.0.1,IP:$ip"
+$ip = '192.168.1.10' # IP LAN của Server
+$tailscaleIp = '100.64.0.1' # IP Tailscale của Server; thay bằng IP thực tế
+$tailscaleName = 'server.tailnet.ts.net' # Tên MagicDNS; thay bằng tên máy thực tế nếu dùng
+keytool -genkeypair -alias server -keyalg RSA -keysize 3072 -validity 365 -storetype PKCS12 -keystore "$dir/server.p12" -dname "CN=NHOM05" -ext "SAN=DNS:localhost,DNS:$tailscaleName,IP:127.0.0.1,IP:$ip,IP:$tailscaleIp"
 keytool -exportcert -alias server -keystore "$dir/server.p12" -file "$dir/server.cer"
 ```
 
@@ -216,7 +218,7 @@ java -cp build/classes pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.App
 
   Hoặc chạy riêng `RemoteClientFrame`: `java -cp build/classes pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.ui.RemoteClientFrame`.
 
-Nhập IP, cổng `12345` và mật khẩu/PIN của Server trên giao diện Client, bấm **Kết nối**.
+Nhập địa chỉ máy chủ, cổng `12345` và mật khẩu/PIN của Server trên giao diện Client, bấm **Kết nối LAN** hoặc **Kết nối Tailscale** theo chế độ.
 
 - Chạy Server (máy được điều khiển): mặc định dùng cổng TCP 12345.
 
@@ -229,8 +231,15 @@ java -cp build/classes pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.RemoteS
 - Chạy trên 2 máy trong cùng mạng LAN:
   1. Hai máy nối cùng một mạng Wi-Fi/LAN.
   2. Trên máy Server, chạy `ipconfig` (Windows) để lấy địa chỉ IPv4 (ví dụ `192.168.1.10`). Nếu Windows Firewall hỏi, cho phép Java/JDK ở mạng riêng.
-  3. Trên máy Client, nhập IP đó, cổng `12345` và PIN, bấm **Kết nối**.
+  3. Trên máy Client, chọn tab **Mạng LAN**, nhập IP đó, cổng `12345` và PIN, rồi bấm **Kết nối LAN**.
   4. Nếu không kết nối được: kiểm tra firewall của máy Server và thử `ping <IP máy Server>` từ máy Client.
+
+- Chạy qua mạng khác bằng Tailscale:
+  1. Cài Tailscale trên Server và Client; đăng nhập cả hai vào cùng mạng Tailscale (tailnet).
+  2. Trên máy Server, mở ứng dụng Tailscale để lấy IP `100.x.x.x`, hoặc tên máy nếu đã bật DNS tên máy.
+  3. Khi tạo chứng chỉ TLS, đặt đúng IP Tailscale trong `$tailscaleIp`. Nếu dùng tên máy Tailscale, đặt đúng tên MagicDNS trong `$tailscaleName`. Tên/IP phải có trong SAN của chứng chỉ vì Client kiểm tra tên máy khi bắt tay TLS. Sau đó chép chứng chỉ `server.cer` mới sang Client theo hướng dẫn TLS.
+  4. Khởi động lại Server. Trên Client, chọn tab **Tailscale**, nhập IP hoặc tên máy Tailscale, cổng `12345` và PIN, rồi bấm **Kết nối Tailscale**.
+  5. Tailscale chỉ tạo đường mạng riêng; ứng dụng Server vẫn phải chạy và Windows Firewall phải cho phép Java nhận kết nối.
 
 ## Kiểm thử đã chạy
 
@@ -245,6 +254,7 @@ Chi tiết ở `PLAN.md` mục 12. Tóm tắt: đã chạy thử trên 1 máy (l
 5. **T3–T5 – điều khiển:** di chuyển chuột, click, gõ phím trên Client; kiểm tra chuột/phím trên Server thực hiện đúng.
 6. **T6 – ngắt kết nối:** bấm **Ngắt kết nối** hoặc đóng cửa sổ Client; Server phải còn chạy và nhận Client mới.
 7. **T7 – 2 máy LAN:** lặp các bước trên với 2 máy khác nhau.
+8. **Hai máy khác mạng:** đăng nhập Tailscale trên cả hai máy, kết nối bằng IP hoặc tên máy Tailscale trong tab **Tailscale**.
 
 ## Câu hỏi vấn đáp ngắn
 

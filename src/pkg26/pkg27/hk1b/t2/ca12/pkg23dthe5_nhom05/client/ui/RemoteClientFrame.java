@@ -1,7 +1,12 @@
 package pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.ui;
 
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.awt.GraphicsDevice;
 import java.awt.GraphicsEnvironment;
 import java.awt.KeyEventDispatcher;
@@ -18,11 +23,13 @@ import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.util.Locale;
+import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
+import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
@@ -47,16 +54,24 @@ public class RemoteClientFrame extends JFrame {
     private static final int RECONNECT_MAX_DELAY_MS = 5000;
     /** Thời gian giữ thông báo clipboard trên dòng trạng thái (giây). */
     private static final long NOTICE_DURATION_NANOS = 4_000_000_000L;
+    private static final Color APP_BACKGROUND = new Color(242, 245, 249);
+    private static final Color CARD_BACKGROUND = Color.WHITE;
+    private static final Color TEXT_PRIMARY = new Color(27, 43, 65);
+    private static final Color TEXT_SECONDARY = new Color(94, 110, 130);
+    private static final Color ACCENT = new Color(37, 99, 235);
 
     private final RemoteScreenPanel screenPanel = new RemoteScreenPanel();
-    private final JTextField hostField = new JTextField("127.0.0.1", 12);
-    private final JTextField portField = new JTextField(String.valueOf(RemoteClient.DEFAULT_PORT), 5);
-    private final JPasswordField pinField = new JPasswordField(9);
-    private final JButton connectButton = new JButton("Kết nối");
+    private final JTextField hostField = new JTextField("127.0.0.1", 22);
+    private final JTextField portField = new JTextField(String.valueOf(RemoteClient.DEFAULT_PORT), 6);
+    private final JPasswordField pinField = new JPasswordField(14);
+    private final JButton connectButton = new JButton("Kết nối LAN");
     private final JButton disconnectButton = new JButton("Ngắt kết nối");
     private final JButton sendClipboardButton = new JButton("Gửi clipboard");
     private final JButton fetchClipboardButton = new JButton("Lấy clipboard");
     private final JLabel statusLabel = new JLabel("Chưa kết nối");
+    private final JLabel statsLabel = new JLabel("FPS: —    Độ trễ: —    Băng thông: —");
+    private final JTabbedPane connectionModeTabs = new JTabbedPane();
+    private final JLabel hostLabel = new JLabel("Địa chỉ máy chủ");
     private final ConnectionStats stats = new ConnectionStats();
     private final Timer statsTimer = new Timer(STATS_INTERVAL_MS, e -> updateStatsStatus());
 
@@ -84,30 +99,81 @@ public class RemoteClientFrame extends JFrame {
     private final KeyEventDispatcher fullScreenKeyDispatcher = this::handleGlobalKey;
 
     public RemoteClientFrame() {
-        super("Remote Desktop - Client");
+        super("Remote Desktop | Client");
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-        setLayout(new BorderLayout());
+        setLayout(new BorderLayout(0, 0));
+        getContentPane().setBackground(APP_BACKGROUND);
 
-        JPanel topBar = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        topBar.add(new JLabel("IP:"));
-        topBar.add(hostField);
-        topBar.add(new JLabel("Cổng:"));
-        topBar.add(portField);
-        topBar.add(new JLabel("PIN:"));
-        topBar.add(pinField);
-        topBar.add(connectButton);
-        topBar.add(disconnectButton);
-        topBar.add(sendClipboardButton);
-        topBar.add(fetchClipboardButton);
-        topBar.add(new JLabel("(F11: toàn màn hình)"));
+        styleInput(hostField);
+        styleInput(portField);
+        styleInput(pinField);
+        styleButton(connectButton, true);
+        styleButton(disconnectButton, false);
+        styleButton(sendClipboardButton, false);
+        styleButton(fetchClipboardButton, false);
+
+        connectionModeTabs.addTab("Mạng LAN", createModeInfoPanel(
+                "Kết nối trong cùng mạng Wi-Fi hoặc mạng nội bộ.",
+                "Nhập địa chỉ IP của máy chủ, ví dụ 192.168.1.10."));
+        connectionModeTabs.addTab("Tailscale", createModeInfoPanel(
+                "Kết nối riêng tư giữa hai máy ở các mạng khác nhau.",
+                "Cài và đăng nhập Tailscale trên cả hai máy, rồi nhập IP 100.x hoặc tên máy chủ."));
+        connectionModeTabs.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        connectionModeTabs.setBackground(CARD_BACKGROUND);
+        hostField.setToolTipText("Nhập IP LAN, IP Tailscale (100.x) hoặc tên máy Tailscale");
+        portField.setToolTipText("Cổng Server (mặc định 12345)");
+        pinField.setToolTipText("PIN đã cấu hình trên máy Server");
+        connectionModeTabs.addChangeListener(e -> updateConnectionMode());
+
+        JPanel connectionCard = buildConnectionCard();
+        JPanel topArea = new JPanel(new BorderLayout(0, 14));
+        topArea.setBackground(APP_BACKGROUND);
+        topArea.setBorder(BorderFactory.createEmptyBorder(18, 20, 14, 20));
+        topArea.add(buildHeader(), BorderLayout.NORTH);
+        topArea.add(connectionCard, BorderLayout.CENTER);
+
+        JPanel screenArea = new JPanel(new BorderLayout());
+        screenArea.setBackground(APP_BACKGROUND);
+        screenArea.setBorder(BorderFactory.createEmptyBorder(0, 20, 12, 20));
+        screenPanel.setBorder(BorderFactory.createLineBorder(new Color(210, 218, 229)));
+        screenArea.add(screenPanel, BorderLayout.CENTER);
+
+        JPanel actionBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        actionBar.setBackground(CARD_BACKGROUND);
+        actionBar.setBorder(BorderFactory.createEmptyBorder(10, 14, 10, 14));
+        actionBar.add(sendClipboardButton);
+        actionBar.add(fetchClipboardButton);
+        JLabel shortcutLabel = new JLabel("F11  Toàn màn hình");
+        shortcutLabel.setForeground(TEXT_SECONDARY);
+        shortcutLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        actionBar.add(shortcutLabel);
+
+        JPanel footer = new JPanel(new BorderLayout(12, 0));
+        footer.setBackground(CARD_BACKGROUND);
+        footer.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, new Color(222, 228, 236)),
+                BorderFactory.createEmptyBorder(10, 20, 10, 20)));
+        statusLabel.setForeground(TEXT_PRIMARY);
+        statusLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+        statusLabel.setText("Chưa kết nối");
+        statsLabel.setForeground(TEXT_SECONDARY);
+        statsLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        footer.add(statusLabel, BorderLayout.WEST);
+        footer.add(statsLabel, BorderLayout.EAST);
+
+        JPanel bottomArea = new JPanel(new BorderLayout());
+        bottomArea.setBackground(APP_BACKGROUND);
+        bottomArea.setBorder(BorderFactory.createEmptyBorder(0, 20, 16, 20));
+        bottomArea.add(actionBar, BorderLayout.NORTH);
+        bottomArea.add(footer, BorderLayout.SOUTH);
 
         disconnectButton.setEnabled(false);
         sendClipboardButton.setEnabled(false);
         fetchClipboardButton.setEnabled(false);
 
-        add(topBar, BorderLayout.NORTH);
-        add(screenPanel, BorderLayout.CENTER);
-        add(statusLabel, BorderLayout.SOUTH);
+        add(topArea, BorderLayout.NORTH);
+        add(screenArea, BorderLayout.CENTER);
+        add(bottomArea, BorderLayout.SOUTH);
 
         connectButton.addActionListener(e -> connect());
         disconnectButton.addActionListener(e -> disconnect());
@@ -127,8 +193,127 @@ public class RemoteClientFrame extends JFrame {
                 .addKeyEventDispatcher(fullScreenKeyDispatcher);
 
         pack();
-        setMinimumSize(getSize());
+        setMinimumSize(new java.awt.Dimension(860, 620));
+        setSize(Math.max(getWidth(), 1120), Math.max(getHeight(), 760));
         setLocationRelativeTo(null);
+    }
+
+    private JPanel buildHeader() {
+        JPanel header = new JPanel(new BorderLayout());
+        header.setOpaque(false);
+        JLabel title = new JLabel("Remote Desktop");
+        title.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 22));
+        title.setForeground(TEXT_PRIMARY);
+        JLabel subtitle = new JLabel("Kết nối và điều khiển máy tính từ xa");
+        subtitle.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+        subtitle.setForeground(TEXT_SECONDARY);
+        JPanel titles = new JPanel(new BorderLayout(0, 3));
+        titles.setOpaque(false);
+        titles.add(title, BorderLayout.NORTH);
+        titles.add(subtitle, BorderLayout.SOUTH);
+        header.add(titles, BorderLayout.WEST);
+        return header;
+    }
+
+    private JPanel buildConnectionCard() {
+        JPanel card = new JPanel(new BorderLayout(0, 10));
+        card.setBackground(CARD_BACKGROUND);
+        card.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(222, 228, 236)),
+                BorderFactory.createEmptyBorder(8, 12, 12, 12)));
+        card.add(connectionModeTabs, BorderLayout.NORTH);
+
+        JPanel form = new JPanel(new GridBagLayout());
+        form.setBackground(CARD_BACKGROUND);
+        GridBagConstraints c = new GridBagConstraints();
+        c.insets = new Insets(4, 5, 4, 8);
+        c.anchor = GridBagConstraints.WEST;
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.gridy = 0;
+        c.gridx = 0;
+        hostLabel.setLabelFor(hostField);
+        form.add(hostLabel, c);
+        c.gridx = 1;
+        c.weightx = 1;
+        form.add(hostField, c);
+        c.gridx = 2;
+        c.weightx = 0;
+        JLabel portLabel = new JLabel("Cổng");
+        portLabel.setForeground(TEXT_SECONDARY);
+        portLabel.setLabelFor(portField);
+        form.add(portLabel, c);
+        c.gridx = 3;
+        form.add(portField, c);
+        c.gridx = 4;
+        JLabel pinLabel = new JLabel("PIN");
+        pinLabel.setForeground(TEXT_SECONDARY);
+        pinLabel.setLabelFor(pinField);
+        form.add(pinLabel, c);
+        c.gridx = 5;
+        c.weightx = 0.35;
+        form.add(pinField, c);
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
+        actions.setBackground(CARD_BACKGROUND);
+        actions.add(connectButton);
+        actions.add(disconnectButton);
+        JPanel fieldsAndActions = new JPanel(new BorderLayout(0, 5));
+        fieldsAndActions.setBackground(CARD_BACKGROUND);
+        fieldsAndActions.add(form, BorderLayout.CENTER);
+        fieldsAndActions.add(actions, BorderLayout.SOUTH);
+        card.add(fieldsAndActions, BorderLayout.CENTER);
+        return card;
+    }
+
+    private JPanel createModeInfoPanel(String title, String detail) {
+        JPanel panel = new JPanel(new BorderLayout(8, 2));
+        panel.setBackground(CARD_BACKGROUND);
+        panel.setBorder(BorderFactory.createEmptyBorder(6, 4, 3, 4));
+        JLabel titleLabel = new JLabel(title);
+        titleLabel.setForeground(TEXT_PRIMARY);
+        titleLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        JLabel detailLabel = new JLabel(detail);
+        detailLabel.setForeground(TEXT_SECONDARY);
+        detailLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        panel.add(titleLabel, BorderLayout.NORTH);
+        panel.add(detailLabel, BorderLayout.CENTER);
+        return panel;
+    }
+
+    private void styleInput(JTextField field) {
+        field.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+        field.setForeground(TEXT_PRIMARY);
+        field.setBackground(Color.WHITE);
+        field.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(205, 214, 225)),
+                BorderFactory.createEmptyBorder(7, 9, 7, 9)));
+    }
+
+    private void styleButton(JButton button, boolean primary) {
+        button.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+        button.setFocusPainted(true);
+        button.setOpaque(true);
+        button.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(primary ? ACCENT : new Color(205, 214, 225)),
+                BorderFactory.createEmptyBorder(7, 12, 7, 12)));
+        button.setBackground(primary ? ACCENT : Color.WHITE);
+        button.setForeground(primary ? Color.WHITE : TEXT_PRIMARY);
+    }
+
+    private boolean isTailscaleMode() {
+        return connectionModeTabs.getSelectedIndex() == 1;
+    }
+
+    private void updateConnectionMode() {
+        boolean tailscale = isTailscaleMode();
+        hostLabel.setText(tailscale ? "Địa chỉ Tailscale" : "Địa chỉ máy chủ");
+        connectButton.setText(tailscale ? "Kết nối Tailscale" : "Kết nối LAN");
+        if (tailscale && ("127.0.0.1".equals(hostField.getText().trim())
+                || "localhost".equalsIgnoreCase(hostField.getText().trim()))) {
+            hostField.setText("");
+        } else if (!tailscale && hostField.getText().trim().isEmpty()) {
+            hostField.setText("127.0.0.1");
+        }
     }
 
     private void connect() {
@@ -141,7 +326,9 @@ public class RemoteClientFrame extends JFrame {
             return;
         }
         if (host.isEmpty()) {
-            setStatus("Địa chỉ IP không được để trống");
+            setStatus(isTailscaleMode()
+                    ? "Nhập IP Tailscale hoặc tên máy chủ"
+                    : "Địa chỉ máy chủ không được để trống");
             return;
         }
         lastHost = host;
@@ -203,6 +390,7 @@ public class RemoteClientFrame extends JFrame {
                         setControlsEnabled(true);
                         connectButton.setEnabled(true);
                         disconnectButton.setEnabled(false);
+                        statsLabel.setText("FPS: —    Độ trễ: —    Băng thông: —");
                     }
                 }
             }
@@ -220,6 +408,7 @@ public class RemoteClientFrame extends JFrame {
         hostField.setEnabled(false);
         portField.setEnabled(false);
         pinField.setEnabled(false);
+        connectionModeTabs.setEnabled(false);
         startEventSender();
         startReceiver();
         statsTimer.start();
@@ -252,6 +441,7 @@ public class RemoteClientFrame extends JFrame {
         hostField.setEnabled(false);
         portField.setEnabled(false);
         pinField.setEnabled(false);
+        connectionModeTabs.setEnabled(false);
         reconnectTimer = new Timer(delay, e -> {
             cancelReconnect();
             if (!userDisconnected) {
@@ -491,6 +681,7 @@ public class RemoteClientFrame extends JFrame {
         noticeText = null;
         cleanupConnection();
         setStatus("Đã ngắt kết nối");
+        statsLabel.setText("FPS: —    Độ trễ: —    Băng thông: —");
         setControlsEnabled(true);
         connectButton.setEnabled(true);
         disconnectButton.setEnabled(false);
@@ -515,13 +706,26 @@ public class RemoteClientFrame extends JFrame {
         }
         noticeText = null;
         ConnectionStats.Snapshot s = stats.takeSnapshot();
-        setStatus(String.format(Locale.ROOT,
-                "Đã kết nối tới %s:%d  |  FPS: %.1f  |  Độ trễ: %.0f ms  |  Băng thông: %.0f KB/s",
-                lastHost, lastPort, s.fps(), s.latencyMs(), s.bandwidthKBps()));
+        statusLabel.setText("Đã kết nối tới " + lastHost + ":" + lastPort);
+        statsLabel.setText(String.format(Locale.ROOT,
+                "FPS: %.1f    Độ trễ: %.0f ms    Băng thông: %.0f KB/s",
+                s.fps(), s.latencyMs(), s.bandwidthKBps()));
     }
 
     private void setStatus(String text) {
         statusLabel.setText(text);
+        if (text.startsWith("Đã kết nối")) {
+            statusLabel.setForeground(new Color(20, 125, 78));
+        } else if (text.toLowerCase(Locale.ROOT).contains("thất bại")
+                || text.toLowerCase(Locale.ROOT).contains("không hợp lệ")
+                || text.toLowerCase(Locale.ROOT).contains("không được để trống")
+                || text.toLowerCase(Locale.ROOT).startsWith("nhập ip")) {
+            statusLabel.setForeground(new Color(185, 55, 55));
+        } else if (text.startsWith("Đang")) {
+            statusLabel.setForeground(ACCENT);
+        } else {
+            statusLabel.setForeground(TEXT_PRIMARY);
+        }
     }
 
     /**
@@ -539,6 +743,7 @@ public class RemoteClientFrame extends JFrame {
         portField.setEnabled(enabled);
         pinField.setEnabled(enabled);
         connectButton.setEnabled(enabled);
+        connectionModeTabs.setEnabled(enabled);
     }
 
     /**
