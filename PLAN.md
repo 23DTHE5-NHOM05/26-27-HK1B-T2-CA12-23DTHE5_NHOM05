@@ -117,6 +117,7 @@ Mọi gói tin có dạng:
 | 11 | `CLIPBOARD_SET` | Client -> Server | Nội dung clipboard của Client (UTF-8, tối đa 64 KB) — đề xuất Issue #15 |
 | 12 | `CLIPBOARD_GET` | Client -> Server | Rỗng — yêu cầu lấy clipboard của Server — đề xuất Issue #15 |
 | 13 | `CLIPBOARD_DATA` | Server -> Client | Nội dung clipboard của Server (UTF-8, tối đa 64 KB) — đề xuất Issue #15 |
+| 14 | `FRAME_DELTA` | Server -> Client | 4 số nguyên `[x, y, rộng, cao]` + ảnh JPEG vùng thay đổi — Issue #36 |
 
 ### 4.3. Quy ước tọa độ
 
@@ -163,11 +164,11 @@ y = panelY * screenH / panelHeight
     │   ├── media/
     │   │   └── ImageEncoder.java  // Nén JPEG, thu nhỏ ảnh
     │   └── network/
-    │       └── FrameSender.java   // Gửi khung hình
+    │       └── FrameSender.java   // Gửi khung hình, hoặc vùng thay đổi (FRAME_DELTA)
     └── client/
         ├── network/
         │   ├── RemoteClient.java  // Kết nối TLS + PIN
-        │   ├── FrameReceiver.java // Nhận khung hình
+        │   ├── FrameReceiver.java // Nhận khung hình, ghép vùng thay đổi (FRAME_DELTA)
         │   ├── EventSender.java   // Gửi sự kiện chuột/bàn phím
         │   ├── ClipboardSync.java // Gửi/yêu cầu clipboard
         │   └── ConnectionStats.java // FPS, băng thông, độ trễ
@@ -416,6 +417,7 @@ Cả 3 người xác nhận các điểm sau trong Tuần 1:
 | T1 (một phần) | Server gửi `SCREEN_INFO` + `FRAME`, Client nhận ảnh JPEG | `Demo` / `Issue4Test` / `Issue12Test` | OK trên loopback |
 | T2 (một phần) | Bỏ qua khung trùng lặp (Issue #4) | `Issue4Test`: màn hình tĩnh 1,2 s → 1 khung; đổi màu → gửi khung mới; tắt bỏ qua → gửi liên tục | `ISSUE4_OK` |
 | T2 (một phần) | Thu nhỏ ảnh, tự chỉnh JPEG 0.5–0.8 và FPS, nhiều Client, chọn màn hình (Issue #12) | `Issue12Test`: 640×360 → 320×180 (1590 bytes so với 4328 bytes); mạng chậm fps=21, JPEG=0.52 → mạng tốt fps=30, JPEG=0.8; 3 Client cùng lúc 232 ms | `ISSUE12_OK` |
+| T2 (một phần) | Chỉ gửi vùng thay đổi (delta frame, Issue #36) | `Issue12Test` T6: đổi vùng 24×24 → `FRAME_DELTA` vùng 24×24 (661 bytes so với cả khung 128574 bytes); ảnh Client ghép đúng (ngoài vùng đổi không đổi, trong vùng đổi 900/900 điểm đúng màu); màn hình tĩnh không gửi thêm | `ISSUE12_OK` |
 | T1, T2 | Client nhận và hiển thị khung hình giữ tỷ lệ (Issue #9) | `FrameReceiver` + `RemoteScreenPanel` với Server giả (ảnh 320×180; khung 800×600 vẽ 800×450, khung 300×300 vẽ 300×169) | `ISSUE9_OK` |
 | T1–T6, T8, T9 (phía Client) | Kết nối TLS + PIN, nhận `SCREEN_INFO` + khung hình, FPS, điều khiển chuột/phím, báo mất kết nối, sai PIN bị từ chối, kết nối lại (Issue #16) | `Issue16Test` (Server giả lập TLS + PIN trên loopback, cần cấu hình TLS như README): T1 khung hình đầu sau 792 ms; T2 19,3 FPS; T3 chuột (400,300) → Server (960,540); T4 click trái/phải đúng tọa độ; T5 phím H mã 72; T6 báo "Server đã đóng kết nối"; T8 sai PIN Client báo "Mật khẩu/PIN không đúng"; T9 kết nối lại nhận khung hình sau 134 ms | `ISSUE16_OK` |
 | T1, T2, T6, T8, T9 (phía Server) | Server thật (TLS + PIN + `ScreenCapture` + `FrameSender` + `EventReceiver`) nhận Client, gửi khung, dọn phiên khi ngắt, kết nối lại; xử lý `MOUSE_MOVE` và gói sai định dạng (Issue #17) | `Issue17Test`: T8 sai PIN → `AUTH_RESULT` = 0, Server đóng kết nối; T1 FRAME đầu sau 350 ms (JPEG 1280×800 từ màn hình 1536×960); T6 dọn phiên về 0, Server vẫn chạy; T9 kết nối lại nhận khung sau 221 ms; T2 20,0 FPS với ảnh thử 640×360 | `ISSUE17_OK` |
@@ -427,4 +429,4 @@ Cả 3 người xác nhận các điểm sau trong Tuần 1:
 
 - Đã merge: Issue #1 (PR #5), #2 (PR #6), #3 (PR #7), #4 (PR #19), #8 (PR #20), #9 (PR #21), #10 (PR #27), #11 (PR #22), #12 (PR #23), #13 (PR #28), #14 (PR #31), #15 (PR #29), #16 (PR #30), #17 (PR #32), #18 (PR #24), #25 (PR #26).
 - Tất cả Issue trong kế hoạch đã merge và đóng.
-- Trên `main` chạy được cả Server và Client; Server có `RemoteServer` với TLS + PIN + ghi log; Client có giao diện, FPS/độ trễ, F11, tự kết nối lại và đồng bộ clipboard (phía Client).
+- Trên `main` chạy được cả Server và Client; Server có `RemoteServer` với TLS + PIN + ghi log và gửi vùng thay đổi khi màn hình chỉ đổi một phần; Client có giao diện, FPS/độ trễ, F11, tự kết nối lại và đồng bộ clipboard (phía Client).
