@@ -47,6 +47,9 @@ public final class ServerEngine {
         void onScreenInfo(ClientSession session, int width, int height);
 
         void onFrame(ClientSession session, BufferedImage image);
+
+        /** Nhận văn bản clipboard Client gửi lên (gói CLIPBOARD_SET, Issue #49). */
+        void onClipboardFromClient(ClientSession session, String text);
     }
 
     private static final int PIN_MIN_BYTES = 6;
@@ -70,6 +73,11 @@ public final class ServerEngine {
         @Override
         public void onFrame(ClientSession session, BufferedImage image) {
             listener.onFrame(session, image);
+        }
+
+        @Override
+        public void onClipboardFromClient(ClientSession session, String text) {
+            listener.onClipboardFromClient(session, text);
         }
 
         @Override

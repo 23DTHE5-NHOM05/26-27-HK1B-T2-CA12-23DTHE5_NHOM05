@@ -7,6 +7,7 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.net.Socket;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.network.EventSender;
+import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.ClipboardCodec;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.FrameDecoder;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.Packet;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketIO;
@@ -20,6 +21,10 @@ import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketType;
  * chuột/bàn phím từ Server. Server nhận {@code SCREEN_INFO}/{@code FRAME}/
  * {@code FRAME_DELTA} của Client để hiển thị. Client không điều khiển ngược
  * Server.</p>
+ *
+ * <p>Clipboard (Issue #49): Server gửi văn bản clipboard của mình bằng gói
+ * {@link PacketType#CLIPBOARD_DATA}; nhận văn bản clipboard Client gửi lên
+ * bằng gói {@link PacketType#CLIPBOARD_SET} và báo cho {@link Listener}.</p>
  */
 public final class ClientSession {
 
@@ -31,6 +36,9 @@ public final class ClientSession {
         void onScreenInfo(ClientSession session, int width, int height);
 
         void onFrame(ClientSession session, BufferedImage image);
+
+        /** Nhận văn bản clipboard Client gửi lên (gói CLIPBOARD_SET, Issue #49). */
+        void onClipboardFromClient(ClientSession session, String text);
 
         void onClosed(ClientSession session, String reason);
     }
@@ -117,6 +125,35 @@ public final class ClientSession {
         eventSender.sendKeyRelease(keyCode);
     }
 
+    /**
+     * Gửi nội dung clipboard văn bản của Server tới Client (gói
+     * {@link PacketType#CLIPBOARD_DATA}, Issue #49). Văn bản được mã hoá UTF-8
+     * và giới hạn tối đa {@link ClipboardCodec#MAX_CLIPBOARD_BYTES} byte; văn
+     * bản rỗng hoặc quá lớn bị bỏ qua, không ngắt kết nối.
+     */
+    public void sendClipboard(String text) {
+        if (text == null || text.isEmpty() || !running) {
+            return;
+        }
+        byte[] payload;
+        try {
+            payload = ClipboardCodec.encode(text);
+        } catch (IOException e) {
+            listener.onLog("Bỏ qua clipboard Server không hợp lệ: " + e.getMessage());
+            return;
+        }
+        try {
+            synchronized (out) {
+                PacketIO.writePacket(out, PacketType.CLIPBOARD_DATA, payload);
+            }
+            listener.onLog("Đã gửi clipboard tới Client " + peer + " (" + payload.length + " byte)");
+        } catch (IOException e) {
+            if (running) {
+                listener.onLog("Lỗi gửi clipboard tới Client " + peer + ": " + e.getMessage());
+            }
+        }
+    }
+
     /** Đóng kết nối của Client này. */
     public void close() {
         running = false;
@@ -160,7 +197,18 @@ public final class ClientSession {
             }
             return;
         }
-        // Client không điều khiển Server: bỏ qua mọi gói sự kiện/clipboard Client gửi lên.
+        if (type == PacketType.CLIPBOARD_SET) {
+            try {
+                String text = ClipboardCodec.decode(data);
+                if (!text.isEmpty()) {
+                    listener.onClipboardFromClient(this, text);
+                }
+            } catch (IOException e) {
+                listener.onLog("Bỏ qua clipboard Client không hợp lệ (" + peer + "): " + e.getMessage());
+            }
+            return;
+        }
+        // Client không điều khiển Server: bỏ qua mọi gói sự kiện chuột/phím Client gửi lên.
     }
 
     private void closeSocket() {
