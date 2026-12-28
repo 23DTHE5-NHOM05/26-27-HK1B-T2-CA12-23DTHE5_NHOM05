@@ -1,6 +1,5 @@
 package pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.ui;
 
-import java.awt.AWTException;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
@@ -10,7 +9,6 @@ import java.awt.Font;
 import java.awt.GraphicsEnvironment;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
-import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
@@ -78,14 +76,12 @@ public class RemoteServerFrame extends JFrame {
 
     private final DefaultListModel<ClientSession> clientListModel = new DefaultListModel<>();
     private final JList<ClientSession> clientList = new JList<>(clientListModel);
-    private final JButton controlButton = new JButton("Điều khiển Client");
-    private final JButton stopControlButton = new JButton("Dừng điều khiển");
 
     private final RemoteScreenPanel viewPanel = new RemoteScreenPanel();
     private final CardLayout viewCards = new CardLayout();
     private final JPanel viewCardsPanel = new JPanel(viewCards);
     private final JLabel placeholderLabel = new JLabel(
-            "Chọn một Client trong danh sách rồi bấm \"Điều khiển Client\"", SwingConstants.CENTER);
+            "Chờ Client kết nối... Màn hình Client sẽ tự hiện ở đây", SwingConstants.CENTER);
     private final JTextArea logArea = new JTextArea(7, 80);
 
     private ServerEngine engine;
@@ -120,11 +116,6 @@ public class RemoteServerFrame extends JFrame {
         }
 
         @Override
-        public void onControlChanged(ClientSession session, boolean active) {
-            SwingUtilities.invokeLater(() -> handleControlChanged(session, active));
-        }
-
-        @Override
         public void onScreenInfo(ClientSession session, int width, int height) {
             SwingUtilities.invokeLater(() -> {
                 if (controlledSession == session) {
@@ -155,8 +146,6 @@ public class RemoteServerFrame extends JFrame {
         styleInput(storePasswordField);
         styleButton(startButton, true);
         styleButton(stopButton, false);
-        styleButton(controlButton, true);
-        styleButton(stopControlButton, false);
 
         String defaultPin = System.getenv("REMOTE_PIN");
         if (defaultPin != null && !defaultPin.isBlank()) {
@@ -210,9 +199,7 @@ public class RemoteServerFrame extends JFrame {
 
         startButton.addActionListener(e -> startServer());
         stopButton.addActionListener(e -> stopServer());
-        controlButton.addActionListener(e -> controlSelectedClient());
-        stopControlButton.addActionListener(e -> stopControlSelectedClient());
-        clientList.addListSelectionListener(e -> updateButtons());
+        clientList.addListSelectionListener(e -> handleClientSelection());
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
@@ -221,8 +208,6 @@ public class RemoteServerFrame extends JFrame {
         });
 
         stopButton.setEnabled(false);
-        controlButton.setEnabled(false);
-        stopControlButton.setEnabled(false);
         updateListenAddress();
 
         pack();
@@ -237,7 +222,7 @@ public class RemoteServerFrame extends JFrame {
         JLabel title = new JLabel("Remote Desktop — Server");
         title.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 22));
         title.setForeground(TEXT_PRIMARY);
-        JLabel subtitle = new JLabel("Máy được điều khiển • chia sẻ màn hình và điều khiển Client");
+        JLabel subtitle = new JLabel("Điều khiển Client từ xa • chọn IP LAN/Tailscale, nhập PIN rồi bật Server");
         subtitle.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
         subtitle.setForeground(TEXT_SECONDARY);
         JPanel titles = new JPanel(new BorderLayout(0, 3));
@@ -350,17 +335,11 @@ public class RemoteServerFrame extends JFrame {
         title.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
         clientList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         clientList.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        clientList.setVisibleRowCount(12);
+        clientList.setVisibleRowCount(14);
         clientList.setFixedCellHeight(30);
-
-        JPanel actions = new JPanel(new GridLayout(2, 1, 0, 6));
-        actions.setBackground(CARD_BACKGROUND);
-        actions.add(controlButton);
-        actions.add(stopControlButton);
 
         card.add(title, BorderLayout.NORTH);
         card.add(new JScrollPane(clientList), BorderLayout.CENTER);
-        card.add(actions, BorderLayout.SOUTH);
         return card;
     }
 
@@ -457,7 +436,7 @@ public class RemoteServerFrame extends JFrame {
             newEngine.start(host, port, pin, storePassword);
             engine = newEngine;
             listeningHost = host;
-        } catch (IOException | AWTException e) {
+        } catch (IOException e) {
             String message = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
             setServerStatus("Không bật được Server: " + message, ERROR);
             appendLog("Không bật được Server: " + message);
@@ -478,12 +457,22 @@ public class RemoteServerFrame extends JFrame {
     private void handleStarted(int port) {
         listeningPort = port;
         String address = listeningHost + ":" + port;
-        setServerStatus("Server TLS đang lắng nghe tại " + address, SUCCESS);
+        setServerStatus(listeningStatusText(address), SUCCESS);
         appendLog("Server TLS đang lắng nghe tại " + address);
         clientListModel.clear();
-        showPlaceholder();
         controlledSession = null;
+        viewPanel.setEventListener(null);
+        viewPanel.clearFrame();
+        showPlaceholder();
         updateButtons();
+    }
+
+    private String listeningStatusText(String address) {
+        return "Server TLS đang lắng nghe tại " + address + " — chờ Client kết nối";
+    }
+
+    private String listeningStatusText() {
+        return listeningStatusText(listeningHost + ":" + listeningPort);
     }
 
     private void handleStopped() {
@@ -507,76 +496,46 @@ public class RemoteServerFrame extends JFrame {
         updateButtons();
     }
 
+    private void handleClientSelection() {
+        ClientSession selected = clientList.getSelectedValue();
+        if (selected != null && selected == controlledSession) {
+            return;
+        }
+        controlledSession = selected;
+        viewPanel.setEventListener(null);
+        viewPanel.clearFrame();
+        if (selected == null) {
+            showPlaceholder();
+            if (engine != null && engine.isRunning()) {
+                setServerStatus(listeningStatusText(), SUCCESS);
+            }
+        } else {
+            attachViewEvents(selected);
+            showScreen();
+            viewPanel.requestFocusInWindow();
+            appendLog("Đang điều khiển Client " + selected.getPeer());
+            setServerStatus("Đang điều khiển Client " + selected.getPeer(), WARNING);
+        }
+        updateButtons();
+    }
+
     private void handleClientDisconnected(ClientSession session, String reason) {
-        clientListModel.removeElement(session);
-        appendLog("Ngắt Client " + session.getPeer() + ": " + reason);
-        if (controlledSession == session) {
+        boolean wasViewed = controlledSession == session;
+        if (wasViewed) {
             controlledSession = null;
             viewPanel.setEventListener(null);
             viewPanel.clearFrame();
-            showPlaceholder();
+        }
+        clientListModel.removeElement(session);
+        appendLog("Ngắt Client " + session.getPeer() + ": " + reason);
+        if (wasViewed) {
             appendLog("Đã dừng điều khiển vì Client ngắt kết nối");
-            if (engine != null && engine.isRunning()) {
-                setServerStatus("Server TLS đang lắng nghe tại "
-                        + listeningHost + ":" + listeningPort, SUCCESS);
+            if (!clientListModel.isEmpty()) {
+                clientList.setSelectedIndex(0);
             }
+            handleClientSelection();
         }
         updateButtons();
-    }
-
-    private void handleControlChanged(ClientSession session, boolean active) {
-        if (active) {
-            controlledSession = session;
-            viewPanel.clearFrame();
-            showScreen();
-            attachViewEvents(session);
-            viewPanel.requestFocusInWindow();
-            appendLog("Bắt đầu điều khiển Client " + session.getPeer());
-            setServerStatus("Đang điều khiển Client " + session.getPeer(), WARNING);
-        } else {
-            if (controlledSession == session) {
-                controlledSession = null;
-                viewPanel.setEventListener(null);
-                viewPanel.clearFrame();
-                showPlaceholder();
-            }
-            appendLog("Đã dừng điều khiển Client " + session.getPeer());
-            if (engine != null && engine.isRunning()) {
-                setServerStatus("Server TLS đang lắng nghe tại "
-                        + listeningHost + ":" + listeningPort, SUCCESS);
-            }
-        }
-        clientList.repaint();
-        updateButtons();
-    }
-
-    private void controlSelectedClient() {
-        ClientSession session = clientList.getSelectedValue();
-        if (session == null) {
-            appendLog("Chọn một Client trong danh sách trước");
-            return;
-        }
-        if (controlledSession != null) {
-            return;
-        }
-        try {
-            session.startControl();
-        } catch (IOException e) {
-            appendLog("Không bắt đầu điều khiển được: " + e.getMessage());
-            setServerStatus("Không bắt đầu điều khiển được: " + e.getMessage(), ERROR);
-        }
-    }
-
-    private void stopControlSelectedClient() {
-        ClientSession session = controlledSession;
-        if (session == null) {
-            return;
-        }
-        try {
-            session.stopControl();
-        } catch (IOException e) {
-            appendLog("Không dừng điều khiển được: " + e.getMessage());
-        }
     }
 
     private void attachViewEvents(ClientSession session) {
@@ -630,9 +589,6 @@ public class RemoteServerFrame extends JFrame {
         portField.setEnabled(!running);
         pinField.setEnabled(!running);
         storePasswordField.setEnabled(!running);
-        controlButton.setEnabled(running && controlledSession == null
-                && clientList.getSelectedValue() != null);
-        stopControlButton.setEnabled(running && controlledSession != null);
     }
 
     private void setServerStatus(String text, Color color) {
