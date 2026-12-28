@@ -63,7 +63,10 @@ final class EventReceiver {
 
             int expectedLength = switch (type) {
                 case PacketType.MOUSE_MOVE -> 2 * Integer.BYTES;
-                case PacketType.MOUSE_PRESS, PacketType.MOUSE_RELEASE, PacketType.MOUSE_WHEEL,
+                // Client gửi mã nút 1 byte. Vẫn nhận mã int của phiên bản cũ.
+                case PacketType.MOUSE_PRESS, PacketType.MOUSE_RELEASE ->
+                        length == Byte.BYTES ? Byte.BYTES : Integer.BYTES;
+                case PacketType.MOUSE_WHEEL,
                         PacketType.KEY_PRESS, PacketType.KEY_RELEASE -> Integer.BYTES;
                 default -> -1;
             };
@@ -72,7 +75,7 @@ final class EventReceiver {
                 continue;
             }
 
-            int value = in.readInt();
+            int value = length == Byte.BYTES ? in.readUnsignedByte() : in.readInt();
             try {
                 switch (type) {
                     case PacketType.MOUSE_MOVE -> input.moveMouse(value, in.readInt());
