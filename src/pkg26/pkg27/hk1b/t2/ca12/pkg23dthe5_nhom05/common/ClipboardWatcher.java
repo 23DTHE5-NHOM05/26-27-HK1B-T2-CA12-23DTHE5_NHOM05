@@ -35,6 +35,8 @@ public final class ClipboardWatcher implements AutoCloseable {
 
     private boolean running;
     private Thread thread;
+    /** Đã có mốc clipboard chưa; false khi lần đọc đầu tiên thất bại (null). */
+    private boolean hasBaseline;
     private String baseline = "";
     private String pendingRemote;
 
@@ -67,7 +69,15 @@ public final class ClipboardWatcher implements AutoCloseable {
                 return;
             }
             String initial = reader.get();
-            baseline = initial == null ? "" : initial;
+            if (initial != null) {
+                baseline = initial;
+                hasBaseline = true;
+            } else {
+                // Clipboard đang bận: chưa có mốc; lần đọc thành công đầu tiên
+                // chỉ dùng để đặt mốc, không gửi văn bản có sẵn từ trước.
+                baseline = "";
+                hasBaseline = false;
+            }
             pendingRemote = null;
             running = true;
             thread = new Thread(this::loop, "ClipboardWatcher");
@@ -130,14 +140,21 @@ public final class ClipboardWatcher implements AutoCloseable {
                     // Đang có văn bản từ máy kia: ưu tiên ghi, bận thì thử lại lần sau.
                     if (writer.test(pendingRemote)) {
                         baseline = pendingRemote;
+                        hasBaseline = true;
                         pendingRemote = null;
                     }
                 } else {
                     String current = reader.get();
-                    if (current != null && !current.equals(baseline)) {
-                        baseline = current;
-                        if (!current.isEmpty()) {
-                            textToSend = current;
+                    if (current != null) {
+                        if (!hasBaseline) {
+                            // Lần đọc thành công đầu tiên chỉ đặt mốc, không gửi.
+                            baseline = current;
+                            hasBaseline = true;
+                        } else if (!current.equals(baseline)) {
+                            baseline = current;
+                            if (!current.isEmpty()) {
+                                textToSend = current;
+                            }
                         }
                     }
                 }
