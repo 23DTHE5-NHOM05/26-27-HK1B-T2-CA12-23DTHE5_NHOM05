@@ -31,7 +31,6 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
-import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
@@ -69,14 +68,13 @@ public class RemoteClientFrame extends JFrame {
     private final JTextField hostField = new JTextField("127.0.0.1", 22);
     private final JTextField portField = new JTextField(String.valueOf(RemoteClient.DEFAULT_PORT), 6);
     private final JPasswordField pinField = new JPasswordField(14);
-    private final JButton connectButton = new JButton("Kết nối LAN");
+    private final JButton connectButton = new JButton("Kết nối");
     private final JButton disconnectButton = new JButton("Ngắt kết nối");
     private final JButton sendClipboardButton = new JButton("Gửi clipboard");
     private final JButton fetchClipboardButton = new JButton("Lấy clipboard");
     private final JLabel statusLabel = new JLabel("Chưa kết nối");
     private final JLabel statsLabel = new JLabel("FPS: —    Độ trễ: —    Băng thông: —");
-    private final JTabbedPane connectionModeTabs = new JTabbedPane();
-    private final JLabel hostLabel = new JLabel("Địa chỉ máy chủ");
+    private final JLabel hostLabel = new JLabel("Địa chỉ IP máy chủ");
     private final ConnectionStats stats = new ConnectionStats();
     private final Timer statsTimer = new Timer(STATS_INTERVAL_MS, e -> updateStatsStatus());
 
@@ -125,18 +123,9 @@ public class RemoteClientFrame extends JFrame {
         styleButton(sendClipboardButton, false);
         styleButton(fetchClipboardButton, false);
 
-        connectionModeTabs.addTab("Mạng LAN", createModeInfoPanel(
-                "Kết nối trong cùng mạng Wi-Fi hoặc mạng nội bộ.",
-                "Nhập địa chỉ IP của máy chủ, ví dụ 192.168.1.10."));
-        connectionModeTabs.addTab("Tailscale", createModeInfoPanel(
-                "Kết nối riêng tư giữa hai máy ở các mạng khác nhau.",
-                "Cài và đăng nhập Tailscale trên cả hai máy, rồi nhập IP 100.x hoặc tên máy chủ."));
-        connectionModeTabs.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
-        connectionModeTabs.setBackground(CARD_BACKGROUND);
-        hostField.setToolTipText("Nhập IP LAN, IP Tailscale (100.x) hoặc tên máy Tailscale");
+        hostField.setToolTipText("Nhập địa chỉ IP LAN hoặc Tailscale của máy Server");
         portField.setToolTipText("Cổng Server (mặc định 12345)");
-        pinField.setToolTipText("PIN đã cấu hình trên máy Server");
-        connectionModeTabs.addChangeListener(e -> updateConnectionMode());
+        pinField.setToolTipText("PIN / mật khẩu đã cấu hình trên máy Server");
 
         JPanel connectionCard = buildConnectionCard();
         JPanel topArea = new JPanel(new BorderLayout(0, 14));
@@ -234,8 +223,6 @@ public class RemoteClientFrame extends JFrame {
         card.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(222, 228, 236)),
                 BorderFactory.createEmptyBorder(8, 12, 12, 12)));
-        card.add(connectionModeTabs, BorderLayout.NORTH);
-
         JPanel form = new JPanel(new GridBagLayout());
         form.setBackground(CARD_BACKGROUND);
         GridBagConstraints c = new GridBagConstraints();
@@ -278,21 +265,6 @@ public class RemoteClientFrame extends JFrame {
         return card;
     }
 
-    private JPanel createModeInfoPanel(String title, String detail) {
-        JPanel panel = new JPanel(new BorderLayout(8, 2));
-        panel.setBackground(CARD_BACKGROUND);
-        panel.setBorder(BorderFactory.createEmptyBorder(6, 4, 3, 4));
-        JLabel titleLabel = new JLabel(title);
-        titleLabel.setForeground(TEXT_PRIMARY);
-        titleLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
-        JLabel detailLabel = new JLabel(detail);
-        detailLabel.setForeground(TEXT_SECONDARY);
-        detailLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        panel.add(titleLabel, BorderLayout.NORTH);
-        panel.add(detailLabel, BorderLayout.CENTER);
-        return panel;
-    }
-
     private void styleInput(JTextField field) {
         field.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
         field.setForeground(TEXT_PRIMARY);
@@ -313,22 +285,6 @@ public class RemoteClientFrame extends JFrame {
         button.setForeground(primary ? Color.WHITE : TEXT_PRIMARY);
     }
 
-    private boolean isTailscaleMode() {
-        return connectionModeTabs.getSelectedIndex() == 1;
-    }
-
-    private void updateConnectionMode() {
-        boolean tailscale = isTailscaleMode();
-        hostLabel.setText(tailscale ? "Địa chỉ Tailscale" : "Địa chỉ máy chủ");
-        connectButton.setText(tailscale ? "Kết nối Tailscale" : "Kết nối LAN");
-        if (tailscale && ("127.0.0.1".equals(hostField.getText().trim())
-                || "localhost".equalsIgnoreCase(hostField.getText().trim()))) {
-            hostField.setText("");
-        } else if (!tailscale && hostField.getText().trim().isEmpty()) {
-            hostField.setText("127.0.0.1");
-        }
-    }
-
     private void connect() {
         String host = hostField.getText().trim();
         int port;
@@ -339,9 +295,7 @@ public class RemoteClientFrame extends JFrame {
             return;
         }
         if (host.isEmpty()) {
-            setStatus(isTailscaleMode()
-                    ? "Nhập IP Tailscale hoặc tên máy chủ"
-                    : "Địa chỉ máy chủ không được để trống");
+            setStatus("Địa chỉ máy chủ không được để trống");
             return;
         }
         lastHost = host;
@@ -421,7 +375,6 @@ public class RemoteClientFrame extends JFrame {
         hostField.setEnabled(false);
         portField.setEnabled(false);
         pinField.setEnabled(false);
-        connectionModeTabs.setEnabled(false);
         startEventSender();
         startReceiver();
         statsTimer.start();
@@ -454,7 +407,6 @@ public class RemoteClientFrame extends JFrame {
         hostField.setEnabled(false);
         portField.setEnabled(false);
         pinField.setEnabled(false);
-        connectionModeTabs.setEnabled(false);
         reconnectTimer = new Timer(delay, e -> {
             cancelReconnect();
             if (!userDisconnected) {
@@ -931,7 +883,6 @@ public class RemoteClientFrame extends JFrame {
         portField.setEnabled(enabled);
         pinField.setEnabled(enabled);
         connectButton.setEnabled(enabled);
-        connectionModeTabs.setEnabled(enabled);
     }
 
     /**

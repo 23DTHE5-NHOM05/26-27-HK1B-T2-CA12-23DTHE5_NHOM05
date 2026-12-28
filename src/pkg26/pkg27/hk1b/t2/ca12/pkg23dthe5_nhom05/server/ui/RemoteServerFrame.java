@@ -8,13 +8,23 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GraphicsEnvironment;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.InterfaceAddress;
+import java.net.NetworkInterface;
+import java.net.SocketException;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Enumeration;
+import java.util.Locale;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
@@ -24,6 +34,7 @@ import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
+import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
@@ -31,11 +42,12 @@ import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.ui.RemoteScreenPanel;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.ClientSession;
-import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.RemoteServer;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.ServerEngine;
 
 /**
- * Giao diện riêng của Server (Issue #45).
+ * Giao diện riêng của Server (Issue #45), lấy ý tưởng từ UltraViewer:
+ * khu vực "Cho phép điều khiển" của máy này gồm địa chỉ IP (LAN hoặc
+ * Tailscale), PIN/mật khẩu và nút bật Server.
  *
  * <p>Bật/tắt cổng TLS, xem danh sách Client đang kết nối, nhật ký hoạt động và
  * điều khiển màn hình Client (chuột/bàn phím) trên cùng kết nối.</p>
@@ -52,10 +64,14 @@ public class RemoteServerFrame extends JFrame {
     private static final Color SUCCESS = new Color(20, 125, 78);
     private static final Color ERROR = new Color(185, 55, 55);
     private static final Color WARNING = new Color(180, 95, 10);
+    private static final int DEFAULT_PORT = 12345;
 
-    private final JTextField portField = new JTextField(String.valueOf(RemoteServer.DEFAULT_PORT), 5);
-    private final JPasswordField pinField = new JPasswordField(10);
-    private final JPasswordField storePasswordField = new JPasswordField(12);
+    private final JTabbedPane connectionModeTabs = new JTabbedPane();
+    private final JLabel hostLabel = new JLabel("Địa chỉ IP LAN");
+    private final JTextField hostField = new JTextField("", 16);
+    private final JTextField portField = new JTextField(String.valueOf(DEFAULT_PORT), 5);
+    private final JPasswordField pinField = new JPasswordField(12);
+    private final JPasswordField storePasswordField = new JPasswordField(14);
     private final JButton startButton = new JButton("Bật Server");
     private final JButton stopButton = new JButton("Tắt Server");
     private final JLabel serverStatusLabel = new JLabel("Chưa bật Server");
@@ -74,7 +90,8 @@ public class RemoteServerFrame extends JFrame {
 
     private ServerEngine engine;
     private ClientSession controlledSession;
-    private int listeningPort = RemoteServer.DEFAULT_PORT;
+    private String listeningHost = "";
+    private int listeningPort = DEFAULT_PORT;
 
     private final ServerEngine.Listener engineListener = new ServerEngine.Listener() {
         @Override
@@ -132,6 +149,7 @@ public class RemoteServerFrame extends JFrame {
         setLayout(new BorderLayout());
         getContentPane().setBackground(APP_BACKGROUND);
 
+        styleInput(hostField);
         styleInput(portField);
         styleInput(pinField);
         styleInput(storePasswordField);
@@ -149,8 +167,9 @@ public class RemoteServerFrame extends JFrame {
             storePasswordField.setText(defaultStore);
         }
 
+        hostField.setToolTipText("Địa chỉ IP LAN hoặc Tailscale của máy này; Client sẽ nhập địa chỉ này để kết nối");
         portField.setToolTipText("Cổng TCP Server lắng nghe (mặc định 12345)");
-        pinField.setToolTipText("PIN Client nhập để kết nối, từ 6 đến 256 ký tự");
+        pinField.setToolTipText("PIN / mật khẩu Client nhập để kết nối, từ 6 đến 256 ký tự");
         storePasswordField.setToolTipText("Mật khẩu mở tệp ~/.nhom05/server.p12");
 
         JPanel topArea = new JPanel(new BorderLayout(0, 14));
@@ -204,10 +223,11 @@ public class RemoteServerFrame extends JFrame {
         stopButton.setEnabled(false);
         controlButton.setEnabled(false);
         stopControlButton.setEnabled(false);
+        updateListenAddress();
 
         pack();
-        setMinimumSize(new Dimension(1000, 700));
-        setSize(Math.max(getWidth(), 1180), Math.max(getHeight(), 800));
+        setMinimumSize(new Dimension(1000, 720));
+        setSize(Math.max(getWidth(), 1180), Math.max(getHeight(), 820));
         setLocationRelativeTo(null);
     }
 
@@ -233,28 +253,80 @@ public class RemoteServerFrame extends JFrame {
         card.setBackground(CARD_BACKGROUND);
         card.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(222, 228, 236)),
-                BorderFactory.createEmptyBorder(10, 14, 10, 14)));
+                BorderFactory.createEmptyBorder(8, 14, 10, 14)));
 
-        JPanel form = new JPanel(new FlowLayout(FlowLayout.LEFT, 9, 3));
+        connectionModeTabs.addTab("Mạng LAN", createModeInfoPanel(
+                "Kết nối trong cùng mạng Wi-Fi hoặc mạng nội bộ.",
+                "Chọn địa chỉ IPv4 của máy này trong mạng LAN; Client nhập địa chỉ này để kết nối."));
+        connectionModeTabs.addTab("Tailscale", createModeInfoPanel(
+                "Kết nối riêng tư qua Tailscale giữa các mạng khác nhau.",
+                "Chọn địa chỉ IP Tailscale (100.x) hoặc nhập tên máy Tailscale; Client nhập địa chỉ này."));
+        connectionModeTabs.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        connectionModeTabs.setBackground(CARD_BACKGROUND);
+        connectionModeTabs.addChangeListener(e -> updateListenAddress());
+
+        JPanel form = new JPanel(new GridBagLayout());
         form.setBackground(CARD_BACKGROUND);
-        form.add(fieldLabel("Cổng", portField));
-        form.add(portField);
-        form.add(fieldLabel("PIN điều khiển", pinField));
-        form.add(pinField);
-        form.add(fieldLabel("Mật khẩu server.p12", storePasswordField));
-        form.add(storePasswordField);
-        form.add(startButton);
-        form.add(stopButton);
+        GridBagConstraints c = new GridBagConstraints();
+        c.insets = new Insets(4, 5, 4, 8);
+        c.anchor = GridBagConstraints.WEST;
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.gridy = 0;
 
-        JPanel statusRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 2));
+        hostLabel.setForeground(TEXT_SECONDARY);
+        hostLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        hostLabel.setLabelFor(hostField);
+        c.gridx = 0;
+        c.weightx = 0;
+        form.add(hostLabel, c);
+        c.gridx = 1;
+        c.weightx = 1;
+        form.add(hostField, c);
+        c.gridx = 2;
+        c.weightx = 0;
+        form.add(fieldLabel("Cổng", portField), c);
+        c.gridx = 3;
+        form.add(portField, c);
+
+        c.gridy = 1;
+        c.gridx = 0;
+        form.add(fieldLabel("PIN / Mật khẩu", pinField), c);
+        c.gridx = 1;
+        c.weightx = 1;
+        form.add(pinField, c);
+        c.gridx = 2;
+        c.weightx = 0;
+        form.add(fieldLabel("Mật khẩu server.p12", storePasswordField), c);
+        c.gridx = 3;
+        form.add(storePasswordField, c);
+
+        JPanel statusRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 9, 3));
         statusRow.setBackground(CARD_BACKGROUND);
+        statusRow.add(startButton);
+        statusRow.add(stopButton);
         serverStatusLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
         serverStatusLabel.setForeground(TEXT_PRIMARY);
         statusRow.add(serverStatusLabel);
 
+        card.add(connectionModeTabs, BorderLayout.NORTH);
         card.add(form, BorderLayout.CENTER);
         card.add(statusRow, BorderLayout.SOUTH);
         return card;
+    }
+
+    private JPanel createModeInfoPanel(String title, String detail) {
+        JPanel panel = new JPanel(new BorderLayout(8, 2));
+        panel.setBackground(CARD_BACKGROUND);
+        panel.setBorder(BorderFactory.createEmptyBorder(6, 4, 3, 4));
+        JLabel titleLabel = new JLabel(title);
+        titleLabel.setForeground(TEXT_PRIMARY);
+        titleLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        JLabel detailLabel = new JLabel(detail);
+        detailLabel.setForeground(TEXT_SECONDARY);
+        detailLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+        panel.add(titleLabel, BorderLayout.NORTH);
+        panel.add(detailLabel, BorderLayout.CENTER);
+        return panel;
     }
 
     private JLabel fieldLabel(String text, JTextField field) {
@@ -338,6 +410,23 @@ public class RemoteServerFrame extends JFrame {
         button.setForeground(primary ? Color.WHITE : TEXT_PRIMARY);
     }
 
+    private boolean isTailscaleMode() {
+        return connectionModeTabs.getSelectedIndex() == 1;
+    }
+
+    /**
+     * Cập nhật ô địa chỉ theo tab đang chọn: điền sẵn IP LAN hoặc IP Tailscale
+     * phát hiện được trên máy này (người dùng vẫn sửa được).
+     */
+    private void updateListenAddress() {
+        boolean tailscale = isTailscaleMode();
+        hostLabel.setText(tailscale ? "Địa chỉ Tailscale" : "Địa chỉ IP LAN");
+        if (connectionModeTabs.getSelectedIndex() < 0) {
+            return;
+        }
+        hostField.setText(tailscale ? detectTailscaleIp() : detectLanIp());
+    }
+
     private void startServer() {
         int port;
         try {
@@ -346,10 +435,17 @@ public class RemoteServerFrame extends JFrame {
             setServerStatus("Cổng không hợp lệ", ERROR);
             return;
         }
+        String host = hostField.getText().trim();
+        if (host.isEmpty()) {
+            setServerStatus(isTailscaleMode()
+                    ? "Nhập địa chỉ Tailscale của máy này"
+                    : "Nhập địa chỉ IP LAN của máy này", ERROR);
+            return;
+        }
         String pin = new String(pinField.getPassword());
         String storePassword = new String(storePasswordField.getPassword());
         if (pin.isBlank()) {
-            setServerStatus("Nhập PIN điều khiển", ERROR);
+            setServerStatus("Nhập PIN / mật khẩu điều khiển", ERROR);
             return;
         }
         if (storePassword.isBlank()) {
@@ -358,9 +454,14 @@ public class RemoteServerFrame extends JFrame {
         }
         ServerEngine newEngine = new ServerEngine(engineListener);
         try {
-            newEngine.start(port, pin, storePassword);
+            newEngine.start(host, port, pin, storePassword);
             engine = newEngine;
+            listeningHost = host;
         } catch (IOException | AWTException e) {
+            String message = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            setServerStatus("Không bật được Server: " + message, ERROR);
+            appendLog("Không bật được Server: " + message);
+        } catch (RuntimeException e) {
             String message = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
             setServerStatus("Không bật được Server: " + message, ERROR);
             appendLog("Không bật được Server: " + message);
@@ -376,8 +477,9 @@ public class RemoteServerFrame extends JFrame {
 
     private void handleStarted(int port) {
         listeningPort = port;
-        setServerStatus("Server TLS đang lắng nghe cổng " + port, SUCCESS);
-        appendLog("Server TLS đang lắng nghe cổng " + port);
+        String address = listeningHost + ":" + port;
+        setServerStatus("Server TLS đang lắng nghe tại " + address, SUCCESS);
+        appendLog("Server TLS đang lắng nghe tại " + address);
         clientListModel.clear();
         showPlaceholder();
         controlledSession = null;
@@ -415,7 +517,8 @@ public class RemoteServerFrame extends JFrame {
             showPlaceholder();
             appendLog("Đã dừng điều khiển vì Client ngắt kết nối");
             if (engine != null && engine.isRunning()) {
-                setServerStatus("Server TLS đang lắng nghe cổng " + listeningPort, SUCCESS);
+                setServerStatus("Server TLS đang lắng nghe tại "
+                        + listeningHost + ":" + listeningPort, SUCCESS);
             }
         }
         updateButtons();
@@ -439,7 +542,8 @@ public class RemoteServerFrame extends JFrame {
             }
             appendLog("Đã dừng điều khiển Client " + session.getPeer());
             if (engine != null && engine.isRunning()) {
-                setServerStatus("Server TLS đang lắng nghe cổng " + listeningPort, SUCCESS);
+                setServerStatus("Server TLS đang lắng nghe tại "
+                        + listeningHost + ":" + listeningPort, SUCCESS);
             }
         }
         clientList.repaint();
@@ -521,6 +625,8 @@ public class RemoteServerFrame extends JFrame {
         boolean running = engine != null && engine.isRunning();
         startButton.setEnabled(!running);
         stopButton.setEnabled(running);
+        connectionModeTabs.setEnabled(!running);
+        hostField.setEnabled(!running);
         portField.setEnabled(!running);
         pinField.setEnabled(!running);
         storePasswordField.setEnabled(!running);
@@ -554,6 +660,73 @@ public class RemoteServerFrame extends JFrame {
             engine = null;
         }
         dispose();
+    }
+
+    /** Tìm địa chỉ IPv4 LAN của máy (bỏ qua Tailscale, loopback và card ảo). */
+    private static String detectLanIp() {
+        String fallback = "";
+        try {
+            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+            while (interfaces.hasMoreElements()) {
+                NetworkInterface ni = interfaces.nextElement();
+                if (!ni.isUp() || ni.isLoopback()) {
+                    continue;
+                }
+                String name = ((ni.getName() == null ? "" : ni.getName()) + " "
+                        + (ni.getDisplayName() == null ? "" : ni.getDisplayName()))
+                        .toLowerCase(Locale.ROOT);
+                if (name.contains("tailscale") || name.contains("virtualbox")
+                        || name.contains("vmware") || name.contains("vethernet")
+                        || name.contains("wsl") || name.contains("docker")
+                        || name.contains("hyper-v") || name.contains("loopback")) {
+                    continue;
+                }
+                for (InterfaceAddress ia : ni.getInterfaceAddresses()) {
+                    InetAddress address = ia.getAddress();
+                    if (address instanceof Inet4Address && address.isSiteLocalAddress()) {
+                        String ip = address.getHostAddress();
+                        if (name.contains("wi-fi") || name.contains("wifi")
+                                || name.contains("wlan") || name.contains("wireless")
+                                || name.contains("ethernet") || name.contains("eth")) {
+                            return ip;
+                        }
+                        if (fallback.isEmpty()) {
+                            fallback = ip;
+                        }
+                    }
+                }
+            }
+        } catch (SocketException ignored) {
+            // Không đọc được danh sách giao diện mạng.
+        }
+        return fallback;
+    }
+
+    /** Tìm địa chỉ IPv4 Tailscale (dải 100.64.0.0/10) của máy. */
+    private static String detectTailscaleIp() {
+        try {
+            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+            while (interfaces.hasMoreElements()) {
+                NetworkInterface ni = interfaces.nextElement();
+                if (!ni.isUp() || ni.isLoopback()) {
+                    continue;
+                }
+                for (InterfaceAddress ia : ni.getInterfaceAddresses()) {
+                    InetAddress address = ia.getAddress();
+                    if (address instanceof Inet4Address) {
+                        byte[] bytes = address.getAddress();
+                        int first = bytes[0] & 0xFF;
+                        int second = bytes[1] & 0xFF;
+                        if (first == 100 && second >= 64 && second <= 127) {
+                            return address.getHostAddress();
+                        }
+                    }
+                }
+            }
+        } catch (SocketException ignored) {
+            // Không đọc được danh sách giao diện mạng.
+        }
+        return "";
     }
 
     public static void main(String[] args) {
