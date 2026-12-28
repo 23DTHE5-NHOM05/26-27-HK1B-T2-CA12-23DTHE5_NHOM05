@@ -7,10 +7,13 @@ import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import javax.net.ssl.SSLServerSocket;
 import javax.net.ssl.SSLSocket;
@@ -54,6 +57,8 @@ public final class ServerEngine {
 
     private final Listener listener;
     private final List<ClientSession> sessions = new CopyOnWriteArrayList<>();
+    /** Các kết nối đã nhận nhưng còn đang bắt tay/xác thực; bị đóng khi tắt Server. */
+    private final Set<Socket> pendingClients = ConcurrentHashMap.newKeySet();
     private final ClientSession.Listener sessionListener = new ClientSession.Listener() {
         @Override
         public void onLog(String message) {
@@ -103,6 +108,15 @@ public final class ServerEngine {
      */
     public synchronized void start(int port, String pin, String storePassword)
             throws IOException, AWTException {
+        start(null, port, pin, storePassword);
+    }
+
+    /**
+     * Bật Server trên một địa chỉ cụ thể (IP LAN hoặc IP Tailscale của máy
+     * Server, Issue #45). {@code host} rỗng hoặc null nghĩa là mọi địa chỉ.
+     */
+    public synchronized void start(String host, int port, String pin, String storePassword)
+            throws IOException, AWTException {
         if (running) {
             throw new IOException("Server đang chạy");
         }
@@ -118,7 +132,7 @@ public final class ServerEngine {
         }
         ScreenCapture newCapture = new ScreenCapture();
         InputController newInput = new InputController(newCapture.getScreenBounds());
-        SSLServerSocket socket = TlsConfig.listen(port, storePassword);
+        SSLServerSocket socket = TlsConfig.listen(host, port, storePassword);
         this.secret = pinBytes;
         this.capture = newCapture;
         this.input = newInput;
@@ -130,7 +144,9 @@ public final class ServerEngine {
     }
 
     /**
-     * Tắt Server: đóng cổng lắng nghe và ngắt tất cả Client đang kết nối.
+     * Tắt Server: đóng cổng lắng nghe, huỷ các kết nối đang bắt tay/xác thực và
+     * ngắt tất cả Client đang kết nối. Sau khi tắt, không kết nối nào còn đang
+     * xác thực được chấp nhận nữa.
      */
     public void stop() {
         boolean wasRunning;
@@ -148,6 +164,10 @@ public final class ServerEngine {
                 // Không cần xử lý khi đóng cổng.
             }
         }
+        for (Socket pending : List.copyOf(pendingClients)) {
+            closeQuietly(pending);
+        }
+        pendingClients.clear();
         for (ClientSession session : List.copyOf(sessions)) {
             session.close();
         }
@@ -177,9 +197,21 @@ public final class ServerEngine {
 
     private void handleClient(SSLSocket client) {
         String peer = String.valueOf(client.getRemoteSocketAddress());
+        synchronized (this) {
+            if (!running) {
+                closeQuietly(client);
+                return;
+            }
+            pendingClients.add(client);
+        }
         listener.onLog("Kết nối mới từ " + peer);
         try (client) {
-            if (!authenticate(client)) {
+            boolean authenticated = authenticate(client);
+            if (!running) {
+                // Server đã tắt trong lúc xác thực: không chấp nhận kết nối này.
+                return;
+            }
+            if (!authenticated) {
                 listener.onLog("Từ chối xác thực " + peer);
                 return;
             }
@@ -190,7 +222,17 @@ public final class ServerEngine {
             InputController.Session inputSession = input.openSession();
             ClientSession session = new ClientSession(client, in, out, capture, inputSession,
                     sessionListener);
-            sessions.add(session);
+            synchronized (this) {
+                if (!running) {
+                    try {
+                        inputSession.close();
+                    } catch (RuntimeException ignored) {
+                        // Không cần xử lý khi Server đã tắt.
+                    }
+                    return;
+                }
+                sessions.add(session);
+            }
             listener.onClientConnected(session);
             try {
                 session.receive();
@@ -198,9 +240,20 @@ public final class ServerEngine {
                 sessions.remove(session);
             }
         } catch (IOException e) {
-            listener.onLog("Lỗi kết nối " + peer + " (" + e.getClass().getSimpleName() + ")");
+            if (running) {
+                listener.onLog("Lỗi kết nối " + peer + " (" + e.getClass().getSimpleName() + ")");
+            }
         } finally {
+            pendingClients.remove(client);
             listener.onLog("Đã đóng kết nối " + peer);
+        }
+    }
+
+    private static void closeQuietly(Socket socket) {
+        try {
+            socket.close();
+        } catch (IOException ignored) {
+            // Không cần xử lý khi đóng kết nối.
         }
     }
 
