@@ -1,5 +1,6 @@
 package pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.ui;
 
+import java.awt.AWTException;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.FlowLayout;
@@ -21,6 +22,7 @@ import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.Locale;
 import javax.swing.BorderFactory;
@@ -29,7 +31,6 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
-import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
@@ -40,6 +41,9 @@ import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.network.EventSender;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.network.FrameReceiver;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.network.RemoteClient;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.ClipboardCodec;
+import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.InputController;
+import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.capture.ScreenCapture;
+import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.network.FrameSender;
 
 /**
  * Giao diện Client điều khiển màn hình từ xa.
@@ -64,14 +68,13 @@ public class RemoteClientFrame extends JFrame {
     private final JTextField hostField = new JTextField("127.0.0.1", 22);
     private final JTextField portField = new JTextField(String.valueOf(RemoteClient.DEFAULT_PORT), 6);
     private final JPasswordField pinField = new JPasswordField(14);
-    private final JButton connectButton = new JButton("Kết nối LAN");
+    private final JButton connectButton = new JButton("Kết nối");
     private final JButton disconnectButton = new JButton("Ngắt kết nối");
     private final JButton sendClipboardButton = new JButton("Gửi clipboard");
     private final JButton fetchClipboardButton = new JButton("Lấy clipboard");
     private final JLabel statusLabel = new JLabel("Chưa kết nối");
     private final JLabel statsLabel = new JLabel("FPS: —    Độ trễ: —    Băng thông: —");
-    private final JTabbedPane connectionModeTabs = new JTabbedPane();
-    private final JLabel hostLabel = new JLabel("Địa chỉ máy chủ");
+    private final JLabel hostLabel = new JLabel("Địa chỉ IP máy chủ");
     private final ConnectionStats stats = new ConnectionStats();
     private final Timer statsTimer = new Timer(STATS_INTERVAL_MS, e -> updateStatsStatus());
 
@@ -80,6 +83,14 @@ public class RemoteClientFrame extends JFrame {
     private EventSender eventSender;
     private ClipboardSync clipboardSync;
     private Timer reconnectTimer;
+
+    /** Client đang bị Server điều khiển (Issue #45). */
+    private boolean controlled;
+    private ScreenCapture controlledCapture;
+    private InputController controlledInputController;
+    private volatile InputController.Session controlledInput;
+    private FrameSender reverseSender;
+    private ControlBar controlBar;
 
     /** Thông báo tạm thời (ví dụ kết quả clipboard) đang hiển thị trên dòng trạng thái. */
     private String noticeText;
@@ -112,18 +123,9 @@ public class RemoteClientFrame extends JFrame {
         styleButton(sendClipboardButton, false);
         styleButton(fetchClipboardButton, false);
 
-        connectionModeTabs.addTab("Mạng LAN", createModeInfoPanel(
-                "Kết nối trong cùng mạng Wi-Fi hoặc mạng nội bộ.",
-                "Nhập địa chỉ IP của máy chủ, ví dụ 192.168.1.10."));
-        connectionModeTabs.addTab("Tailscale", createModeInfoPanel(
-                "Kết nối riêng tư giữa hai máy ở các mạng khác nhau.",
-                "Cài và đăng nhập Tailscale trên cả hai máy, rồi nhập IP 100.x hoặc tên máy chủ."));
-        connectionModeTabs.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
-        connectionModeTabs.setBackground(CARD_BACKGROUND);
-        hostField.setToolTipText("Nhập IP LAN, IP Tailscale (100.x) hoặc tên máy Tailscale");
+        hostField.setToolTipText("Nhập địa chỉ IP LAN hoặc Tailscale của máy Server");
         portField.setToolTipText("Cổng Server (mặc định 12345)");
-        pinField.setToolTipText("PIN đã cấu hình trên máy Server");
-        connectionModeTabs.addChangeListener(e -> updateConnectionMode());
+        pinField.setToolTipText("PIN / mật khẩu đã cấu hình trên máy Server");
 
         JPanel connectionCard = buildConnectionCard();
         JPanel topArea = new JPanel(new BorderLayout(0, 14));
@@ -221,8 +223,6 @@ public class RemoteClientFrame extends JFrame {
         card.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(new Color(222, 228, 236)),
                 BorderFactory.createEmptyBorder(8, 12, 12, 12)));
-        card.add(connectionModeTabs, BorderLayout.NORTH);
-
         JPanel form = new JPanel(new GridBagLayout());
         form.setBackground(CARD_BACKGROUND);
         GridBagConstraints c = new GridBagConstraints();
@@ -265,21 +265,6 @@ public class RemoteClientFrame extends JFrame {
         return card;
     }
 
-    private JPanel createModeInfoPanel(String title, String detail) {
-        JPanel panel = new JPanel(new BorderLayout(8, 2));
-        panel.setBackground(CARD_BACKGROUND);
-        panel.setBorder(BorderFactory.createEmptyBorder(6, 4, 3, 4));
-        JLabel titleLabel = new JLabel(title);
-        titleLabel.setForeground(TEXT_PRIMARY);
-        titleLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
-        JLabel detailLabel = new JLabel(detail);
-        detailLabel.setForeground(TEXT_SECONDARY);
-        detailLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-        panel.add(titleLabel, BorderLayout.NORTH);
-        panel.add(detailLabel, BorderLayout.CENTER);
-        return panel;
-    }
-
     private void styleInput(JTextField field) {
         field.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
         field.setForeground(TEXT_PRIMARY);
@@ -300,22 +285,6 @@ public class RemoteClientFrame extends JFrame {
         button.setForeground(primary ? Color.WHITE : TEXT_PRIMARY);
     }
 
-    private boolean isTailscaleMode() {
-        return connectionModeTabs.getSelectedIndex() == 1;
-    }
-
-    private void updateConnectionMode() {
-        boolean tailscale = isTailscaleMode();
-        hostLabel.setText(tailscale ? "Địa chỉ Tailscale" : "Địa chỉ máy chủ");
-        connectButton.setText(tailscale ? "Kết nối Tailscale" : "Kết nối LAN");
-        if (tailscale && ("127.0.0.1".equals(hostField.getText().trim())
-                || "localhost".equalsIgnoreCase(hostField.getText().trim()))) {
-            hostField.setText("");
-        } else if (!tailscale && hostField.getText().trim().isEmpty()) {
-            hostField.setText("127.0.0.1");
-        }
-    }
-
     private void connect() {
         String host = hostField.getText().trim();
         int port;
@@ -326,9 +295,7 @@ public class RemoteClientFrame extends JFrame {
             return;
         }
         if (host.isEmpty()) {
-            setStatus(isTailscaleMode()
-                    ? "Nhập IP Tailscale hoặc tên máy chủ"
-                    : "Địa chỉ máy chủ không được để trống");
+            setStatus("Địa chỉ máy chủ không được để trống");
             return;
         }
         lastHost = host;
@@ -408,7 +375,6 @@ public class RemoteClientFrame extends JFrame {
         hostField.setEnabled(false);
         portField.setEnabled(false);
         pinField.setEnabled(false);
-        connectionModeTabs.setEnabled(false);
         startEventSender();
         startReceiver();
         statsTimer.start();
@@ -441,7 +407,6 @@ public class RemoteClientFrame extends JFrame {
         hostField.setEnabled(false);
         portField.setEnabled(false);
         pinField.setEnabled(false);
-        connectionModeTabs.setEnabled(false);
         reconnectTimer = new Timer(delay, e -> {
             cancelReconnect();
             if (!userDisconnected) {
@@ -489,6 +454,70 @@ public class RemoteClientFrame extends JFrame {
             }
 
             @Override
+            public void onControlStart() {
+                if (id != connectionId) {
+                    return;
+                }
+                enterControlledMode();
+            }
+
+            @Override
+            public void onControlStop() {
+                if (id != connectionId) {
+                    return;
+                }
+                exitControlledMode();
+            }
+
+            @Override
+            public void onRemoteMouseMove(int x, int y) {
+                InputController.Session input = controlledInput;
+                if (input != null) {
+                    input.moveMouse(x, y);
+                }
+            }
+
+            @Override
+            public void onRemoteMousePress(int button) {
+                InputController.Session input = controlledInput;
+                if (input != null) {
+                    input.pressMouse(button);
+                }
+            }
+
+            @Override
+            public void onRemoteMouseRelease(int button) {
+                InputController.Session input = controlledInput;
+                if (input != null) {
+                    input.releaseMouse(button);
+                }
+            }
+
+            @Override
+            public void onRemoteMouseWheel(int steps) {
+                InputController.Session input = controlledInput;
+                if (input != null) {
+                    input.scroll(steps);
+                }
+            }
+
+            @Override
+            public void onRemoteKeyPress(int keyCode) {
+                InputController.Session input = controlledInput;
+                if (input != null) {
+                    input.pressKey(keyCode);
+                }
+            }
+
+            @Override
+            public void onRemoteKeyRelease(int keyCode) {
+                InputController.Session input = controlledInput;
+                if (input != null) {
+                    input.releaseKey(keyCode);
+                }
+            }
+
+            @Override
             public void onDisconnected(String reason) {
                 if (id != connectionId) {
                     return;
@@ -512,6 +541,14 @@ public class RemoteClientFrame extends JFrame {
         clipboardSync = new ClipboardSync(client.getOutputStream(), errorListener);
         sendClipboardButton.setEnabled(true);
         fetchClipboardButton.setEnabled(true);
+        attachScreenEvents();
+    }
+
+    /**
+     * Gắn sự kiện chuột/bàn phím trên khung xem màn hình để gửi tới Server
+     * (chế độ Client điều khiển Server).
+     */
+    private void attachScreenEvents() {
         screenPanel.setEventListener(new RemoteScreenPanel.EventListener() {
             @Override
             public void onMouseMove(int x, int y) {
@@ -660,11 +697,106 @@ public class RemoteClientFrame extends JFrame {
     }
 
     /**
+     * Server bắt đầu điều khiển máy này (nhận gói CONTROL_START, Issue #45):
+     * bật thanh cảnh báo luôn nổi trên cùng, chia sẻ màn hình Client cho Server
+     * và thực hiện sự kiện chuột/bàn phím Server gửi tới.
+     */
+    private void enterControlledMode() {
+        if (controlled || client == null) {
+            return;
+        }
+        try {
+            if (controlledCapture == null) {
+                controlledCapture = new ScreenCapture();
+                controlledInputController = new InputController(controlledCapture.getScreenBounds());
+            }
+            controlledInput = controlledInputController.openSession();
+        } catch (AWTException e) {
+            setNotice("Không thể bắt đầu bị điều khiển: " + e.getMessage());
+            return;
+        }
+        controlled = true;
+        screenPanel.clearFrame();
+        screenPanel.setEventListener(null);
+        sendClipboardButton.setEnabled(false);
+        fetchClipboardButton.setEnabled(false);
+        DataOutputStream out = client.getOutputStream();
+        if (out != null) {
+            FrameSender sender = new FrameSender(out, controlledCapture, "ClientScreenSender");
+            reverseSender = sender;
+            sender.start();
+        }
+        showControlBar();
+        setStatus("Server đang điều khiển máy này");
+    }
+
+    /**
+     * Server dừng điều khiển (gói CONTROL_STOP): tắt thanh cảnh báo, dừng gửi
+     * màn hình Client và trở lại chế độ bình thường.
+     */
+    private void exitControlledMode() {
+        if (!controlled) {
+            return;
+        }
+        stopControlledMode();
+        screenPanel.clearFrame();
+        if (client != null && client.isConnected() && eventSender != null) {
+            attachScreenEvents();
+            sendClipboardButton.setEnabled(true);
+            fetchClipboardButton.setEnabled(true);
+        }
+        setStatus("Đã dừng bị điều khiển");
+    }
+
+    /**
+     * Dọn trạng thái bị điều khiển: nhả phím/nút đang giữ, dừng luồng gửi màn
+     * hình Client và đóng thanh ngắt kết nối.
+     */
+    private void stopControlledMode() {
+        controlled = false;
+        InputController.Session input = controlledInput;
+        controlledInput = null;
+        if (input != null) {
+            try {
+                input.close();
+            } catch (RuntimeException ignored) {
+                // Không cần xử lý khi dọn phiên điều khiển.
+            }
+        }
+        FrameSender sender = reverseSender;
+        reverseSender = null;
+        if (sender != null) {
+            sender.shutdown();
+            sender.interrupt();
+        }
+        hideControlBar();
+    }
+
+    private void showControlBar() {
+        if (controlBar != null) {
+            controlBar.setVisible(true);
+            controlBar.toFront();
+            return;
+        }
+        controlBar = new ControlBar(lastHost.isEmpty() ? "Server" : lastHost, this::disconnect);
+        controlBar.setVisible(true);
+        controlBar.toFront();
+    }
+
+    private void hideControlBar() {
+        if (controlBar != null) {
+            controlBar.dispose();
+            controlBar = null;
+        }
+    }
+
+    /**
      * Dọn tài nguyên của kết nối hiện tại (không đổi trạng thái người dùng).
      */
     private void cleanupConnection() {
         statsTimer.stop();
         cancelReconnect();
+        stopControlledMode();
         stopReceiver();
         stopEventSender();
         if (client != null) {
@@ -700,6 +832,12 @@ public class RemoteClientFrame extends JFrame {
         if (userDisconnected) {
             return;
         }
+        if (controlled) {
+            statusLabel.setText("Server đang điều khiển máy này - bấm nút đỏ để ngắt kết nối");
+            statusLabel.setForeground(new Color(185, 55, 55));
+            statsLabel.setText("Đang chia sẻ màn hình cho Server");
+            return;
+        }
         // Giữ thông báo clipboard trên dòng trạng thái một lúc trước khi trả lại số liệu.
         if (noticeText != null && System.nanoTime() < noticeUntilNanos) {
             return;
@@ -716,6 +854,8 @@ public class RemoteClientFrame extends JFrame {
         statusLabel.setText(text);
         if (text.startsWith("Đã kết nối")) {
             statusLabel.setForeground(new Color(20, 125, 78));
+        } else if (text.startsWith("Server đang điều khiển")) {
+            statusLabel.setForeground(new Color(185, 55, 55));
         } else if (text.toLowerCase(Locale.ROOT).contains("thất bại")
                 || text.toLowerCase(Locale.ROOT).contains("không hợp lệ")
                 || text.toLowerCase(Locale.ROOT).contains("không được để trống")
@@ -743,7 +883,6 @@ public class RemoteClientFrame extends JFrame {
         portField.setEnabled(enabled);
         pinField.setEnabled(enabled);
         connectButton.setEnabled(enabled);
-        connectionModeTabs.setEnabled(enabled);
     }
 
     /**

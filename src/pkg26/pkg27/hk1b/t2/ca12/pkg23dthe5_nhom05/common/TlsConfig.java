@@ -2,6 +2,7 @@ package pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
@@ -24,9 +25,25 @@ public final class TlsConfig {
     }
 
     public static SSLServerSocket listen(int port) throws IOException {
-        String password = System.getenv("REMOTE_STORE_PASSWORD");
+        return listen(port, System.getenv("REMOTE_STORE_PASSWORD"));
+    }
+
+    /**
+     * Mở cổng TLS cho Server bằng mật khẩu kho khóa truyền vào (ví dụ lấy từ
+     * giao diện Server, Issue #45).
+     */
+    public static SSLServerSocket listen(int port, String password) throws IOException {
+        return listen(null, port, password);
+    }
+
+    /**
+     * Mở cổng TLS trên một địa chỉ cụ thể của máy Server (ví dụ IP LAN hoặc IP
+     * Tailscale nhập trong giao diện Server, Issue #45). {@code host} rỗng hoặc
+     * null nghĩa là lắng nghe trên mọi địa chỉ.
+     */
+    public static SSLServerSocket listen(String host, int port, String password) throws IOException {
         if (password == null || password.isBlank()) {
-            throw new IOException("Cần đặt REMOTE_STORE_PASSWORD để mở server.p12");
+            throw new IOException("Cần nhập mật khẩu kho khóa server.p12");
         }
         char[] passphrase = password.toCharArray();
         try (InputStream file = Files.newInputStream(DIRECTORY.resolve("server.p12"))) {
@@ -37,7 +54,12 @@ public final class TlsConfig {
             managers.init(keys, passphrase);
             SSLContext context = SSLContext.getInstance("TLS");
             context.init(managers.getKeyManagers(), null, null);
-            return (SSLServerSocket) context.getServerSocketFactory().createServerSocket(port);
+            if (host == null || host.isBlank()) {
+                return (SSLServerSocket) context.getServerSocketFactory().createServerSocket(port);
+            }
+            InetAddress address = InetAddress.getByName(host.trim());
+            return (SSLServerSocket) context.getServerSocketFactory()
+                    .createServerSocket(port, 50, address);
         } catch (GeneralSecurityException e) {
             throw new IOException("Không thể mở khóa TLS của Server", e);
         } finally {

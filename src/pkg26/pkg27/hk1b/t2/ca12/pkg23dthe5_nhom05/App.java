@@ -4,10 +4,9 @@ import javax.swing.SwingUtilities;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.ui.RemoteClientFrame;
 
 /**
- * Điểm khởi động chính của chương trình.
+ * Điểm khởi động giao diện Client (máy điều khiển).
  *
- * <p>Hiện tại mở giao diện Client (máy điều khiển). Phần Server sẽ được gọi
- * từ đây khi có lớp {@code RemoteServer} (Issue #11).</p>
+ * <p>Giao diện Server chạy riêng bằng {@link ServerApp} (Issue #45).</p>
  */
 public class App {
 

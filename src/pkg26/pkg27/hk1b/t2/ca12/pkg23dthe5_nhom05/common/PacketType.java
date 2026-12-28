@@ -53,6 +53,19 @@ public final class PacketType {
      */
     public static final byte FRAME_DELTA = 14;
 
+    /**
+     * Server yêu cầu bắt đầu điều khiển Client (Server -> Client, dữ liệu rỗng,
+     * Issue #45). Sau gói này Client gửi SCREEN_INFO/FRAME/FRAME_DELTA cho
+     * Server và nhận sự kiện chuột/bàn phím từ Server.
+     */
+    public static final byte CONTROL_START = 15;
+
+    /**
+     * Server dừng điều khiển Client (Server -> Client, dữ liệu rỗng, Issue #45).
+     * Client dừng gửi màn hình và trở lại chế độ bình thường.
+     */
+    public static final byte CONTROL_STOP = 16;
+
     private PacketType() {
     }
 }

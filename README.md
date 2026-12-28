@@ -7,10 +7,11 @@
 
 ## Giới thiệu
 
-Chương trình gồm 2 phần:
+Chương trình gồm 2 phần, mỗi phần có ứng dụng và giao diện riêng:
 
-- **Server:** chụp màn hình, nén JPEG, gửi khung hình qua TCP Socket. Nhận sự kiện chuột/bàn phím từ Client và giả lập thao tác trên máy Server.
-- **Client:** nhận khung hình, giải nén, hiển thị màn hình Server. Bắt sự kiện chuột/bàn phím và gửi về Server.
+- **Server (`ServerApp`):** máy được điều khiển. Có giao diện Swing riêng (lấy ý tưởng từ UltraViewer) với hai tab **Mạng LAN** / **Tailscale** để nhập địa chỉ IP của máy này, PIN/mật khẩu và bật/tắt Server; xem danh sách Client và nhật ký. Server chụp màn hình, nén JPEG, gửi khung hình qua TCP Socket; nhận sự kiện chuột/bàn phím từ Client và giả lập thao tác trên máy Server. Server cũng có thể chọn một Client và **điều khiển ngược Client** (xem màn hình Client, gửi chuột/phím tới Client) mà Client không cần bấm xác nhận.
+- **Client (`App`):** máy điều khiển. Nhận khung hình, giải nén, hiển thị màn hình Server. Bắt sự kiện chuột/bàn phím và gửi về Server. Khi đang bị Server điều khiển, Client hiện thanh luôn nổi trên cùng có nút **NGẮT KẾT NỐI NGAY** để chủ động ngắt kết nối.
+- Vẫn có thể chạy Server dạng console bằng `RemoteServer` như trước.
 
 Kế hoạch chi tiết: [PLAN.md](PLAN.md).
 
@@ -107,23 +108,30 @@ Quy tắc duyệt:
 | #12 | Nâng cấp Server: thu nhỏ ảnh theo Client, tự chỉnh JPEG/FPS, chọn màn hình, nhiều Client | `feature/2380614494-issue-12-toi-uu-gui-khung-hinh` | #23 | Đã merge |
 | #18 | Cập nhật README, bảng đóng góp, kịch bản demo, vấn đáp | `feature/2380614494-issue-18-cap-nhat-readme-demo` | #24 | Đã merge |
 | #25 | Phân chia lại mã nguồn thành các thư mục rõ ràng | `feature/2380614494-issue-25-phan-chia-lai-thu-muc` | #26 | Đã merge |
+| #45 | Giao diện Server riêng, Server điều khiển Client, Client chủ động ngắt kết nối | `feature/2380614494-issue-45-giao-dien-server-dieu-khien-client` | #46 | Chờ merge |
 
 ## Cấu trúc mã nguồn
 
 ```
 src/pkg26/pkg27/hk1b/t2/ca12/pkg23dthe5_nhom05/
-├── App.java                     # Điểm khởi động chính (mở giao diện Client)
+├── App.java                     # Điểm khởi động giao diện Client (máy điều khiển)
+├── ServerApp.java               # Điểm khởi động giao diện Server (máy được điều khiển, Issue #45)
 ├── common/
 │   ├── Packet.java              # Gói tin (loại gói, dữ liệu)
 │   ├── PacketType.java          # Mã loại gói tin
 │   ├── PacketIO.java            # Ghi/đọc gói tin, đổi số nguyên <-> byte
 │   ├── TlsConfig.java           # Cấu hình TLS: server.p12, server.cer (Issue #14)
+│   ├── FrameDecoder.java        # Giải nén FRAME, ghép FRAME_DELTA (Issue #45)
 │   └── ClipboardCodec.java      # Mã hoá/giải mã clipboard UTF-8, giới hạn 64 KB (Issue #15)
 ├── server/
-│   ├── RemoteServer.java        # Nhận kết nối, xác thực PIN, ghi log, chạy FrameSender/EventReceiver
+│   ├── RemoteServer.java        # Server dạng console: nhận kết nối, xác thực PIN, ghi log
+│   ├── ServerEngine.java        # Lõi Server cho giao diện: bật/tắt cổng, xác thực PIN, quản lý Client (Issue #45)
+│   ├── ClientSession.java       # Một Client: nhận sự kiện, gửi màn hình, điều khiển ngược Client (Issue #45)
 │   ├── EventReceiver.java       # Đọc và kiểm tra gói sự kiện, xử lý gói clipboard (Issue #35)
 │   ├── ServerClipboard.java     # Đọc/ghi clipboard văn bản của máy Server (Issue #35)
-│   ├── InputController.java     # Giả lập chuột/bàn phím bằng Robot
+│   ├── InputController.java     # Giả lập chuột/bàn phím bằng Robot (dùng cho cả Client khi bị điều khiển)
+│   ├── ui/
+│   │   └── RemoteServerFrame.java # Giao diện Server: bật/tắt, danh sách Client, điều khiển Client, nhật ký (Issue #45)
 │   ├── capture/
 │   │   └── ScreenCapture.java   # Chụp màn hình bằng Robot (chọn màn hình)
 │   ├── media/
@@ -139,7 +147,8 @@ src/pkg26/pkg27/hk1b/t2/ca12/pkg23dthe5_nhom05/
 │   │   └── ConnectionStats.java # Tính FPS, băng thông, độ trễ (Issue #13)
 │   └── ui/
 │       ├── RemoteClientFrame.java   # Giao diện Swing: nhập IP/cổng, FPS/độ trễ/băng thông, F11 toàn màn hình, tự kết nối lại
-│       └── RemoteScreenPanel.java   # Hiển thị khung hình giữ đúng tỷ lệ, bắt sự kiện chuột/bàn phím
+│       ├── RemoteScreenPanel.java   # Hiển thị khung hình giữ đúng tỷ lệ, bắt sự kiện chuột/bàn phím
+│       └── ControlBar.java          # Thanh luôn nổi trên cùng + nút NGẮT KẾT NỐI NGAY khi bị điều khiển (Issue #45)
 └── demo/                        # Chương trình chạy thử: Demo, Issue4Test, Issue12Test, Issue16Test, Issue17Test
 ```
 
@@ -165,6 +174,8 @@ Mỗi gói gồm: `1 byte loại gói` + `4 byte độ dài dữ liệu` + `dữ
 | 12 | `CLIPBOARD_GET` | Client -> Server | Rỗng — yêu cầu lấy clipboard của Server |
 | 13 | `CLIPBOARD_DATA` | Server -> Client | Nội dung clipboard của Server (UTF-8, tối đa 64 KB) |
 | 14 | `FRAME_DELTA` | Server -> Client | `[x, y, chiều rộng, chiều cao]` + ảnh JPEG vùng thay đổi (Issue #36) |
+| 15 | `CONTROL_START` | Server -> Client | Rỗng — Server bắt đầu điều khiển Client (Issue #45) |
+| 16 | `CONTROL_STOP` | Server -> Client | Rỗng — Server dừng điều khiển Client (Issue #45) |
 
 - Mã nút chuột: `1` = trái, `2` = giữa, `3` = phải.
 - Mã phím dùng `java.awt.event.KeyEvent` keyCode.
@@ -210,7 +221,14 @@ mkdir -p build/classes
 javac -encoding UTF-8 -d build/classes $(find src -name "*.java")
 ```
 
-- Chạy chương trình (mở giao diện Client trên máy Client):
+- Chạy **giao diện Server** (máy được điều khiển, Issue #45):
+
+```bash
+java -cp build/classes pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.ServerApp
+```
+
+  Trong giao diện Server chọn tab **Mạng LAN** hoặc **Tailscale**; ô địa chỉ được điền sẵn IP tương ứng của máy này (LAN ví dụ `10.12.117.143`, Tailscale ví dụ `100.90.91.26`) và có thể sửa lại. Nhập Cổng (`12345`), PIN / Mật khẩu (`nhom05pin`), Mật khẩu `server.p12` (`nhom05store`), rồi bấm **Bật Server**. Server chỉ lắng nghe trên địa chỉ IP đã nhập; cửa sổ hiển thị trạng thái lắng nghe, danh sách Client đang kết nối và nhật ký. Khi tắt Server, các kết nối đang bắt tay/xác thực cũng bị huỷ và không được chấp nhận nữa.
+- Chạy **giao diện Client** (máy điều khiển):
 
 ```bash
 java -cp build/classes pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.App
@@ -218,27 +236,30 @@ java -cp build/classes pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.App
 
   Hoặc chạy riêng `RemoteClientFrame`: `java -cp build/classes pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.ui.RemoteClientFrame`.
 
-Nhập địa chỉ máy chủ, cổng `12345` và mật khẩu/PIN của Server trên giao diện Client, bấm **Kết nối LAN** hoặc **Kết nối Tailscale** theo chế độ.
+Giao diện Client gọn như UltraViewer: chỉ có ô **Địa chỉ IP máy chủ**, **Cổng**, **PIN** và nút **Kết nối**. Nhập địa chỉ IP LAN hoặc Tailscale mà Server đang hiển thị, cổng `12345` và PIN của Server, rồi bấm **Kết nối**.
 
-- Chạy Server (máy được điều khiển): mặc định dùng cổng TCP 12345.
+- Chạy Server dạng console như cũ (máy được điều khiển): mặc định dùng cổng TCP 12345.
 
 ```bash
 java -cp build/classes pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.RemoteServer
 ```
 
+- **Server điều khiển Client (Issue #45):** trên giao diện Server, chọn một Client trong danh sách **Client đã kết nối** rồi bấm **Điều khiển Client** (Client không cần bấm xác nhận; thanh cảnh báo hiện ngay). Màn hình Client hiện trong khung **Màn hình Client đang điều khiển**; di chuyển/nhấp chuột hoặc gõ phím trong khung đó để điều khiển máy Client. Bấm **Dừng điều khiển** để trả Client về bình thường.
+- **Client chủ động ngắt kết nối khi đang bị điều khiển:** khi Server bắt đầu điều khiển, máy Client hiện thanh màu đỏ **luôn nổi trên cùng** với nút **NGẮT KẾT NỐI NGAY** (bấm nút, đóng thanh hoặc bấm Esc khi thanh đang có focus). Client đóng kết nối ngay; Server dừng điều khiển, xóa Client khỏi danh sách và vẫn nhận Client mới.
+
 - Chương trình chạy thử (`Demo`, `Issue4Test`, `Issue12Test`, `Issue16Test`, `Issue17Test`): xem [demo/README.md](demo/README.md).
 
 - Chạy trên 2 máy trong cùng mạng LAN:
   1. Hai máy nối cùng một mạng Wi-Fi/LAN.
-  2. Trên máy Server, chạy `ipconfig` (Windows) để lấy địa chỉ IPv4 (ví dụ `192.168.1.10`). Nếu Windows Firewall hỏi, cho phép Java/JDK ở mạng riêng.
-  3. Trên máy Client, chọn tab **Mạng LAN**, nhập IP đó, cổng `12345` và PIN, rồi bấm **Kết nối LAN**.
+  2. Trên máy Server, mở `ServerApp`, chọn tab **Mạng LAN** và kiểm tra địa chỉ IP LAN (có thể nhập tay IP từ `ipconfig`, ví dụ `192.168.1.10`), rồi bấm **Bật Server**. Nếu Windows Firewall hỏi, cho phép Java/JDK ở mạng riêng.
+  3. Trên máy Client, chạy `App`, nhập địa chỉ IP LAN đó vào ô **Địa chỉ IP máy chủ**, cổng `12345`, PIN, rồi bấm **Kết nối**.
   4. Nếu không kết nối được: kiểm tra firewall của máy Server và thử `ping <IP máy Server>` từ máy Client.
 
 - Chạy qua mạng khác bằng Tailscale:
   1. Cài Tailscale trên Server và Client; đăng nhập cả hai vào cùng mạng Tailscale (tailnet).
-  2. Trên máy Server, mở ứng dụng Tailscale để lấy IP `100.x.x.x`, hoặc tên máy nếu đã bật DNS tên máy.
+  2. Trên máy Server, mở `ServerApp`, chọn tab **Tailscale**; ô địa chỉ được điền sẵn IP `100.x.x.x` của máy (hoặc nhập tay IP/tên máy Tailscale), rồi bấm **Bật Server**.
   3. Khi tạo chứng chỉ TLS, đặt đúng IP Tailscale trong `$tailscaleIp`. Nếu dùng tên máy Tailscale, đặt đúng tên MagicDNS trong `$tailscaleName`. Tên/IP phải có trong SAN của chứng chỉ vì Client kiểm tra tên máy khi bắt tay TLS. Sau đó chép chứng chỉ `server.cer` mới sang Client theo hướng dẫn TLS.
-  4. Khởi động lại Server. Trên Client, chọn tab **Tailscale**, nhập IP hoặc tên máy Tailscale, cổng `12345` và PIN, rồi bấm **Kết nối Tailscale**.
+  4. Trên máy Client, chạy `App`, nhập IP hoặc tên máy Tailscale vào ô **Địa chỉ IP máy chủ**, cổng `12345` và PIN, rồi bấm **Kết nối**.
   5. Tailscale chỉ tạo đường mạng riêng; ứng dụng Server vẫn phải chạy và Windows Firewall phải cho phép Java nhận kết nối.
 
 ## Kiểm thử đã chạy
@@ -248,13 +269,15 @@ Chi tiết ở `PLAN.md` mục 12. Tóm tắt: đã chạy thử trên 1 máy (l
 ## Kịch bản demo
 
 1. **Chuẩn bị:** build trên cả 2 máy (hoặc 1 máy), kết nối cùng mạng LAN.
-2. **Server:** chạy `RemoteServer` trên máy Server.
-3. **Client:** chạy `RemoteClientFrame`, nhập IP, cổng `12345` và PIN, bấm **Kết nối**.
+2. **Server:** chạy `ServerApp`, chọn tab **Mạng LAN** (hoặc **Tailscale**), kiểm tra địa chỉ IP, nhập PIN + mật khẩu `server.p12`, bấm **Bật Server**.
+3. **Client:** chạy `App`, nhập địa chỉ IP của Server, cổng `12345` và PIN, bấm **Kết nối**.
 4. **T2 – truyền khung hình:** mở/chuyển cửa sổ trên Server; hình trên Client cập nhật liên tục và giữ đúng tỷ lệ khi kéo giãn cửa sổ Client.
 5. **T3–T5 – điều khiển:** di chuyển chuột, click, gõ phím trên Client; kiểm tra chuột/phím trên Server thực hiện đúng.
 6. **T6 – ngắt kết nối:** bấm **Ngắt kết nối** hoặc đóng cửa sổ Client; Server phải còn chạy và nhận Client mới.
-7. **T7 – 2 máy LAN:** lặp các bước trên với 2 máy khác nhau.
-8. **Hai máy khác mạng:** đăng nhập Tailscale trên cả hai máy, kết nối bằng IP hoặc tên máy Tailscale trong tab **Tailscale**.
+7. **Server điều khiển Client (Issue #45):** trên giao diện Server chọn Client đang kết nối, bấm **Điều khiển Client**; màn hình Client hiện trên Server. Di chuyển chuột/gõ phím trong khung đó để điều khiển máy Client. Bấm **Dừng điều khiển** để kết thúc.
+8. **Client chủ động ngắt khi đang bị điều khiển (Issue #45):** khi Server đang điều khiển, trên máy Client hiện thanh đỏ luôn nổi trên cùng; bấm **NGẮT KẾT NỐI NGAY**. Kết nối phải đóng ngay, Server báo Client ngắt và vẫn nhận Client mới.
+9. **T7 – 2 máy LAN:** lặp các bước trên với 2 máy khác nhau.
+10. **Hai máy khác mạng:** đăng nhập Tailscale trên cả hai máy; trên Server chọn tab **Tailscale** và bật Server; trên Client nhập IP hoặc tên máy Tailscale vào ô **Địa chỉ IP máy chủ** rồi bấm **Kết nối**.
 
 ## Câu hỏi vấn đáp ngắn
 
@@ -274,6 +297,16 @@ Chi tiết ở `PLAN.md` mục 12. Tóm tắt: đã chạy thử trên 1 máy (l
 - Giữ tỷ lệ ảnh thế nào? Tính `scale = min(panelWidth / imageWidth, panelHeight / imageHeight)`, vẽ ảnh căn giữa theo kích thước đã nhân tỷ lệ.
 - Vì sao dùng `BufferedInputStream` / `DataInputStream`? Đọc gói hiệu quả qua bộ đệm; `DataInputStream` đọc đúng kiểu dữ liệu nhị phân.
 - Vì sao `RemoteClient` là một đối tượng dùng chung? Một kết nối TCP dùng cho cả luồng nhận khung hình và luồng gửi sự kiện.
+
+**Câu hỏi thêm về Issue #45 (giao diện Server, điều khiển ngược)**
+
+- Vì sao Server và Client cần ứng dụng riêng? Vì hai máy đóng vai trò khác nhau: `ServerApp` là máy được điều khiển/chia sẻ màn hình, `App` là máy điều khiển. Tách riêng giúp mỗi bên có giao diện đúng chức năng và chạy độc lập trên 2 máy.
+- Server điều khiển Client thế nào? Server gửi `CONTROL_START`, tạm dừng gửi màn hình của mình; Client gửi `SCREEN_INFO`/`FRAME`/`FRAME_DELTA` lên Server và nhận lại sự kiện chuột/phím từ Server để thực hiện bằng `Robot`. Gói `CONTROL_STOP` kết thúc chế độ này.
+- Vì sao dùng chung kết nối TLS thay vì mở kết nối mới? Đỡ phải xác thực lại, đảm bảo dữ liệu vẫn được mã hóa và chỉ cần mở một cổng 12345 trên firewall.
+- Client ngắt kết nối khi đang bị điều khiển thế nào? Client hiện thanh luôn nổi trên cùng (`setAlwaysOnTop(true)`) có nút **NGẮT KẾT NỐI NGAY**. Bấm nút thì Client đóng socket; Server nhận `EOFException`, dọn phiên và dừng điều khiển.
+- Làm sao Client vẫn dùng được chuột khi Server đang điều khiển? Thanh ngắt kết nối là cửa sổ riêng luôn nổi trên cùng, không phụ thuộc chuột đang bị Server điều khiển; người dùng máy Client vẫn có thể bấm nút hoặc đóng thanh.
+- Vì sao Server UI có tab LAN/Tailscale và ô nhập IP? Vì Server chỉ lắng nghe trên đúng địa chỉ người dùng chọn; Client chỉ cần nhập địa chỉ đó cùng PIN để kết nối (giống ID và mật khẩu của UltraViewer).
+- Tắt Server khi Client đang xác thực thì sao? Server lưu các kết nối đang bắt tay/xác thực vào `pendingClients`; khi tắt, Server đóng cổng, đóng các kết nối này và chỉ thêm `ClientSession` vào danh sách khi Server còn chạy, nên kết nối đang xác thực không được chấp nhận nữa.
 
 **Người 3 – Mai Quốc Lợi (Server: kết nối, nhận sự kiện, giả lập)**
 
