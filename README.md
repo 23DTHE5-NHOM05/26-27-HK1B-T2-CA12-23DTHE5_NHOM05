@@ -108,7 +108,7 @@ Quy tắc duyệt:
 | #12 | Nâng cấp Server: thu nhỏ ảnh theo Client, tự chỉnh JPEG/FPS, chọn màn hình, nhiều Client | `feature/2380614494-issue-12-toi-uu-gui-khung-hinh` | #23 | Đã merge |
 | #18 | Cập nhật README, bảng đóng góp, kịch bản demo, vấn đáp | `feature/2380614494-issue-18-cap-nhat-readme-demo` | #24 | Đã merge |
 | #25 | Phân chia lại mã nguồn thành các thư mục rõ ràng | `feature/2380614494-issue-25-phan-chia-lai-thu-muc` | #26 | Đã merge |
-| #45 | Giao diện Server riêng, Server điều khiển Client, Client chủ động ngắt kết nối | `feature/2380614494-issue-45-giao-dien-server-dieu-khien-client` | (đang mở PR) | Chờ merge |
+| #45 | Giao diện Server riêng, Server điều khiển Client, Client chủ động ngắt kết nối | `feature/2380614494-issue-45-giao-dien-server-dieu-khien-client` | #46 | Chờ merge |
 
 ## Cấu trúc mã nguồn
 
