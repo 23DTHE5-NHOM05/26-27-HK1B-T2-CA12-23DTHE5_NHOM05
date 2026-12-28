@@ -11,20 +11,20 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.IntConsumer;
 
-/** Thực hiện sự kiện trên màn hình đang chia sẻ. */
-final class InputController {
+/** Thực hiện sự kiện trên màn hình đang chia sẻ (dùng cho cả Server và Client khi bị điều khiển). */
+public final class InputController {
 
     private final Rectangle bounds;
     private final Robot robot;
     private final Map<Integer, Integer> keyHolders = new HashMap<>();
     private final Map<Integer, Integer> buttonHolders = new HashMap<>();
 
-    InputController(Rectangle bounds) throws AWTException {
+    public InputController(Rectangle bounds) throws AWTException {
         this.bounds = new Rectangle(bounds);
         this.robot = new Robot();
     }
 
-    Session openSession() {
+    public Session openSession() {
         return new Session();
     }
 
@@ -66,12 +66,12 @@ final class InputController {
         held.remove(code);
     }
 
-    final class Session implements AutoCloseable {
+    public final class Session implements AutoCloseable {
 
         private final Set<Integer> keys = new HashSet<>();
         private final Set<Integer> buttons = new HashSet<>();
 
-        void moveMouse(int x, int y) {
+        public void moveMouse(int x, int y) {
             if (x >= 0 && x < bounds.width && y >= 0 && y < bounds.height) {
                 synchronized (InputController.this) {
                     robot.mouseMove(bounds.x + x, bounds.y + y);
@@ -79,7 +79,7 @@ final class InputController {
             }
         }
 
-        void pressMouse(int button) {
+        public void pressMouse(int button) {
             int mask = buttonMask(button);
             if (mask != 0) {
                 synchronized (InputController.this) {
@@ -88,19 +88,19 @@ final class InputController {
             }
         }
 
-        void releaseMouse(int button) {
+        public void releaseMouse(int button) {
             synchronized (InputController.this) {
                 release(buttonMask(button), buttons, buttonHolders, robot::mouseRelease);
             }
         }
 
-        void scroll(int steps) {
+        public void scroll(int steps) {
             synchronized (InputController.this) {
                 robot.mouseWheel(steps);
             }
         }
 
-        void pressKey(int key) {
+        public void pressKey(int key) {
             if (key > KeyEvent.VK_UNDEFINED) {
                 synchronized (InputController.this) {
                     press(key, keys, keyHolders, robot::keyPress);
@@ -108,7 +108,7 @@ final class InputController {
             }
         }
 
-        void releaseKey(int key) {
+        public void releaseKey(int key) {
             synchronized (InputController.this) {
                 release(key, keys, keyHolders, robot::keyRelease);
             }

@@ -24,9 +24,16 @@ public final class TlsConfig {
     }
 
     public static SSLServerSocket listen(int port) throws IOException {
-        String password = System.getenv("REMOTE_STORE_PASSWORD");
+        return listen(port, System.getenv("REMOTE_STORE_PASSWORD"));
+    }
+
+    /**
+     * Mở cổng TLS cho Server bằng mật khẩu kho khóa truyền vào (ví dụ lấy từ
+     * giao diện Server, Issue #45).
+     */
+    public static SSLServerSocket listen(int port, String password) throws IOException {
         if (password == null || password.isBlank()) {
-            throw new IOException("Cần đặt REMOTE_STORE_PASSWORD để mở server.p12");
+            throw new IOException("Cần nhập mật khẩu kho khóa server.p12");
         }
         char[] passphrase = password.toCharArray();
         try (InputStream file = Files.newInputStream(DIRECTORY.resolve("server.p12"))) {

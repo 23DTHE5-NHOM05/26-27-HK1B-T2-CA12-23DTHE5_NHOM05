@@ -62,9 +62,12 @@ public class FrameSender extends Thread {
     /** Sau khoảng thời gian này Server gửi lại cả khung để Client đồng bộ lại. */
     private static final long FULL_FRAME_INTERVAL_NS = 5_000_000_000L;
 
+    /** Kết nối sở hữu luồng gửi; null khi gửi qua luồng dùng chung (Issue #45). */
     private final Socket socket;
     private final ScreenCapture capture;
     private final DataOutputStream sharedOut;
+    private final Object pauseMonitor = new Object();
+    private volatile boolean paused;
     private volatile int targetFps = DEFAULT_FPS;
     private volatile int activeFps = DEFAULT_FPS;
     private volatile float jpegQuality = DEFAULT_JPEG_QUALITY;
@@ -99,6 +102,22 @@ public class FrameSender extends Thread {
     public FrameSender(Socket socket, ScreenCapture capture, DataOutputStream out) {
         super("FrameSender-" + socket.getRemoteSocketAddress());
         this.socket = socket;
+        this.capture = capture;
+        this.sharedOut = out;
+        setDaemon(true);
+    }
+
+    /**
+     * Tạo luồng gửi khung hình qua luồng ghi dùng chung, không sở hữu kết nối
+     * (dùng khi Client gửi màn hình cho Server lúc bị điều khiển, Issue #45).
+     *
+     * @param out luồng ghi của kết nối đang mở
+     * @param capture bộ chụp màn hình của máy đang gửi
+     * @param name tên luồng
+     */
+    public FrameSender(DataOutputStream out, ScreenCapture capture, String name) {
+        super(name);
+        this.socket = null;
         this.capture = capture;
         this.sharedOut = out;
         setDaemon(true);
@@ -221,7 +240,30 @@ public class FrameSender extends Thread {
     }
 
     /**
-     * Dừng luồng gửi và đóng kết nối của Client.
+     * Tạm dừng gửi khung hình nhưng không đóng kết nối (Issue #45).
+     */
+    public void pause() {
+        paused = true;
+    }
+
+    /**
+     * Gửi tiếp khung hình sau khi tạm dừng. Lần gửi kế tiếp là cả khung để
+     * bên nhận đồng bộ lại.
+     */
+    public void resumeSending() {
+        synchronized (pauseMonitor) {
+            lastSentPixels = null;
+            lastSentScaledPixels = null;
+            lastSentWidth = 0;
+            lastSentHeight = 0;
+            lastFullFrameNanos = 0;
+            paused = false;
+            pauseMonitor.notifyAll();
+        }
+    }
+
+    /**
+     * Dừng luồng gửi và đóng kết nối của Client (nếu luồng sở hữu kết nối).
      */
     public void shutdown() {
         running = false;
@@ -230,17 +272,26 @@ public class FrameSender extends Thread {
 
     @Override
     public void run() {
-        try (Socket clientSocket = socket) {
+        try {
             DataOutputStream out = sharedOut;
             if (out == null) {
                 out = new DataOutputStream(
-                        new BufferedOutputStream(clientSocket.getOutputStream()));
+                        new BufferedOutputStream(socket.getOutputStream()));
             }
-
-            clientSocket.setTcpNoDelay(true);
+            if (socket != null) {
+                socket.setTcpNoDelay(true);
+            }
             sendScreenInfo(out);
 
-            while (running && !clientSocket.isClosed()) {
+            while (running && (socket == null || !socket.isClosed())) {
+                synchronized (pauseMonitor) {
+                    while (running && paused) {
+                        pauseMonitor.wait();
+                    }
+                }
+                if (!running) {
+                    break;
+                }
                 long frameStart = System.nanoTime();
                 long frameInterval = 1_000_000_000L / Math.max(MIN_FPS, activeFps);
 
@@ -306,8 +357,10 @@ public class FrameSender extends Thread {
             }
         } catch (IOException e) {
             if (running) {
+                String target = socket == null ? "Client"
+                        : String.valueOf(socket.getRemoteSocketAddress());
                 System.out.println("[FrameSender] Mất kết nối với "
-                        + socket.getRemoteSocketAddress() + ": " + e.getMessage());
+                        + target + ": " + e.getMessage());
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -449,7 +502,7 @@ public class FrameSender extends Thread {
     }
 
     private void closeQuietly() {
-        if (!socket.isClosed()) {
+        if (socket != null && !socket.isClosed()) {
             try {
                 socket.close();
             } catch (IOException ignored) {

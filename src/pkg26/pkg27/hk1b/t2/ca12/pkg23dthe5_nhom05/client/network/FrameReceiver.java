@@ -1,31 +1,33 @@
 package pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.network;
 
-import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.EOFException;
 import java.io.IOException;
-import java.util.Arrays;
-import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
+import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.FrameDecoder;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.Packet;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketIO;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketType;
 
 /**
- * Luồng nhận khung hình từ Server.
+ * Luồng nhận dữ liệu từ Server.
  *
- * <p>Đọc lần lượt các gói {@link PacketType#SCREEN_INFO} và
- * {@link PacketType#FRAME}, giải nén JPEG và báo cho {@link Listener} trên
- * luồng giao diện Swing. Gói {@link PacketType#FRAME_DELTA} chỉ chứa vùng
- * thay đổi; luồng vẽ vùng đó đè lên khung gần nhất rồi báo khung đã ghép
- * (Issue #36).</p>
+ * <p>Đọc lần lượt các gói {@link PacketType#SCREEN_INFO},
+ * {@link PacketType#FRAME}, {@link PacketType#FRAME_DELTA}, giải nén JPEG và
+ * báo cho {@link Listener} trên luồng giao diện Swing. Gói
+ * {@link PacketType#FRAME_DELTA} chỉ chứa vùng thay đổi; luồng vẽ vùng đó đè
+ * lên khung gần nhất rồi báo khung đã ghép (Issue #36).</p>
+ *
+ * <p>Khi Server điều khiển ngược Client (Issue #45), luồng này nhận
+ * {@link PacketType#CONTROL_START}, {@link PacketType#CONTROL_STOP} và các
+ * gói sự kiện chuột/bàn phím từ Server để Client thực hiện bằng {@code Robot}.</p>
  */
 public class FrameReceiver extends Thread {
 
     /**
-     * Nhận kết quả nhận khung hình. Các hàm được gọi trên luồng giao diện Swing.
+     * Nhận kết quả nhận khung hình. Các hàm được gọi trên luồng giao diện Swing,
+     * trừ các hàm sự kiện điều khiển ngược (được gọi trên luồng nhận để giảm độ trễ).
      */
     public interface Listener {
 
@@ -50,15 +52,40 @@ public class FrameReceiver extends Thread {
         void onClipboardData(byte[] data);
 
         void onDisconnected(String reason);
-    }
 
-    private static final int DELTA_HEADER_BYTES = 4 * Integer.BYTES;
+        /** Server bắt đầu điều khiển Client (Issue #45). Gọi trên luồng giao diện. */
+        default void onControlStart() {
+        }
+
+        /** Server dừng điều khiển Client (Issue #45). Gọi trên luồng giao diện. */
+        default void onControlStop() {
+        }
+
+        /** Chuột Server di chuyển tới tọa độ trên màn hình Client. Gọi trên luồng nhận. */
+        default void onRemoteMouseMove(int x, int y) {
+        }
+
+        default void onRemoteMousePress(int button) {
+        }
+
+        default void onRemoteMouseRelease(int button) {
+        }
+
+        default void onRemoteMouseWheel(int steps) {
+        }
+
+        default void onRemoteKeyPress(int keyCode) {
+        }
+
+        default void onRemoteKeyRelease(int keyCode) {
+        }
+    }
 
     private final DataInputStream in;
     private final Listener listener;
     private volatile boolean running = true;
-    /** Khung ảnh đầy đủ gần nhất, dùng để ghép các gói FRAME_DELTA. */
-    private BufferedImage lastImage;
+    /** Bộ giải nén và ghép gói FRAME_DELTA dùng chung với Server (Issue #45). */
+    private final FrameDecoder decoder = new FrameDecoder();
 
     public FrameReceiver(DataInputStream in, Listener listener) {
         super("FrameReceiver");
@@ -81,38 +108,45 @@ public class FrameReceiver extends Thread {
         try {
             while (running) {
                 Packet packet = PacketIO.readPacket(in);
-                if (packet.type() == PacketType.SCREEN_INFO) {
+                byte type = packet.type();
+                if (type == PacketType.SCREEN_INFO) {
                     int[] size = PacketIO.toInts(packet.data());
                     if (size.length >= 2) {
                         int width = size[0];
                         int height = size[1];
                         SwingUtilities.invokeLater(() -> listener.onScreenInfo(width, height));
                     }
-                } else if (packet.type() == PacketType.FRAME) {
+                } else if (type == PacketType.FRAME) {
                     long receivedNanos = System.nanoTime();
                     int compressedBytes = packet.data().length;
-                    BufferedImage image = ImageIO.read(new ByteArrayInputStream(packet.data()));
+                    BufferedImage image = decoder.decodeFull(packet.data());
                     if (image != null) {
-                        lastImage = image;
                         SwingUtilities.invokeLater(() -> {
                             long latencyNanos = System.nanoTime() - receivedNanos;
                             listener.onFrame(image, compressedBytes, latencyNanos);
                         });
                     }
-                } else if (packet.type() == PacketType.FRAME_DELTA) {
+                } else if (type == PacketType.FRAME_DELTA) {
                     long receivedNanos = System.nanoTime();
                     int compressedBytes = packet.data().length;
-                    BufferedImage merged = applyDelta(lastImage, packet.data());
+                    BufferedImage merged = decoder.mergeDelta(packet.data());
                     if (merged != null) {
-                        lastImage = merged;
                         SwingUtilities.invokeLater(() -> {
                             long latencyNanos = System.nanoTime() - receivedNanos;
                             listener.onFrame(merged, compressedBytes, latencyNanos);
                         });
                     }
-                } else if (packet.type() == PacketType.CLIPBOARD_DATA) {
+                } else if (type == PacketType.CLIPBOARD_DATA) {
                     byte[] data = packet.data();
                     SwingUtilities.invokeLater(() -> listener.onClipboardData(data));
+                } else if (type == PacketType.CONTROL_START) {
+                    decoder.reset();
+                    SwingUtilities.invokeLater(listener::onControlStart);
+                } else if (type == PacketType.CONTROL_STOP) {
+                    decoder.reset();
+                    SwingUtilities.invokeLater(listener::onControlStop);
+                } else {
+                    handleRemoteInput(type, packet.data());
                 }
             }
         } catch (EOFException e) {
@@ -131,41 +165,70 @@ public class FrameReceiver extends Thread {
     }
 
     /**
-     * Ghép vùng thay đổi trong gói FRAME_DELTA lên khung gần nhất.
-     *
-     * @param previous khung ảnh đầy đủ gần nhất, có thể null
-     * @param data dữ liệu gói FRAME_DELTA: [x, y, rộng, cao] + JPEG vùng đổi
-     * @return khung ảnh mới sau khi ghép, hoặc null nếu gói không hợp lệ
+     * Xử lý gói sự kiện chuột/bàn phím Server gửi khi Server đang điều khiển
+     * Client (Issue #45). Gọi trực tiếp trên luồng nhận.
      */
-    private static BufferedImage applyDelta(BufferedImage previous, byte[] data) {
-        if (previous == null || data == null || data.length <= DELTA_HEADER_BYTES) {
-            return null;
+    private void handleRemoteInput(byte type, byte[] data) {
+        if (listener == null) {
+            return;
         }
         try {
-            int[] header = PacketIO.toInts(Arrays.copyOfRange(data, 0, DELTA_HEADER_BYTES));
-            int x = header[0];
-            int y = header[1];
-            int width = header[2];
-            int height = header[3];
-            if (width <= 0 || height <= 0 || x < 0 || y < 0
-                    || x + width > previous.getWidth()
-                    || y + height > previous.getHeight()) {
-                return null;
+            switch (type) {
+                case PacketType.MOUSE_MOVE -> {
+                    int[] xy = PacketIO.toInts(data);
+                    if (xy.length == 2) {
+                        listener.onRemoteMouseMove(xy[0], xy[1]);
+                    }
+                }
+                case PacketType.MOUSE_PRESS -> {
+                    int button = protocolButton(data);
+                    if (button > 0) {
+                        listener.onRemoteMousePress(button);
+                    }
+                }
+                case PacketType.MOUSE_RELEASE -> {
+                    int button = protocolButton(data);
+                    if (button > 0) {
+                        listener.onRemoteMouseRelease(button);
+                    }
+                }
+                case PacketType.MOUSE_WHEEL -> {
+                    int[] steps = PacketIO.toInts(data);
+                    if (steps.length == 1) {
+                        listener.onRemoteMouseWheel(steps[0]);
+                    }
+                }
+                case PacketType.KEY_PRESS -> {
+                    int[] key = PacketIO.toInts(data);
+                    if (key.length == 1) {
+                        listener.onRemoteKeyPress(key[0]);
+                    }
+                }
+                case PacketType.KEY_RELEASE -> {
+                    int[] key = PacketIO.toInts(data);
+                    if (key.length == 1) {
+                        listener.onRemoteKeyRelease(key[0]);
+                    }
+                }
+                default -> {
+                    // Bỏ qua gói không xác định.
+                }
             }
-            BufferedImage region = ImageIO.read(new ByteArrayInputStream(
-                    data, DELTA_HEADER_BYTES, data.length - DELTA_HEADER_BYTES));
-            if (region == null || region.getWidth() != width || region.getHeight() != height) {
-                return null;
-            }
-            BufferedImage merged = new BufferedImage(previous.getWidth(),
-                    previous.getHeight(), BufferedImage.TYPE_INT_RGB);
-            Graphics2D g = merged.createGraphics();
-            g.drawImage(previous, 0, 0, null);
-            g.drawImage(region, x, y, null);
-            g.dispose();
-            return merged;
-        } catch (IOException | RuntimeException e) {
-            return null;
+        } catch (IOException | RuntimeException ignored) {
+            // Gói sai định dạng hoặc Robot từ chối mã phím: bỏ qua gói này.
         }
+    }
+
+    /**
+     * Đọc mã nút chuột: 1 byte (phiên bản hiện tại) hoặc 4 byte (phiên bản cũ).
+     */
+    private static int protocolButton(byte[] data) throws IOException {
+        if (data.length == Byte.BYTES) {
+            return data[0] & 0xFF;
+        }
+        if (data.length == Integer.BYTES) {
+            return PacketIO.toInts(data)[0];
+        }
+        return 0;
     }
 }
