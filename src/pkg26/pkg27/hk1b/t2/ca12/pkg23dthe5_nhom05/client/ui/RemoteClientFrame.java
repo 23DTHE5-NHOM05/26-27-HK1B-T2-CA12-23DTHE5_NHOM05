@@ -28,8 +28,11 @@ import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.Timer;
+import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.network.ClipboardSync;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.network.FrameReceiver;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.network.RemoteClient;
+import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.ClipboardCodec;
+import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.ClipboardWatcher;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.InputController;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.capture.ScreenCapture;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.network.FrameSender;
@@ -79,11 +82,13 @@ public class RemoteClientFrame extends JFrame {
     private int reconnectAttempt;
 
     /** Client đang bị Server điều khiển. */
-    private boolean controlled;
+    private volatile boolean controlled;
     private ScreenCapture controlledCapture;
     private InputController controlledInputController;
     private volatile InputController.Session controlledInput;
     private FrameSender reverseSender;
+    private ClipboardWatcher clipboardWatcher;
+    private ClipboardSync clipboardSync;
     private ControlBar controlBar;
 
     public RemoteClientFrame() {
@@ -415,7 +420,22 @@ public class RemoteClientFrame extends JFrame {
 
             @Override
             public void onClipboardData(byte[] data) {
-                // Client không điều khiển Server.
+                // Server gửi clipboard của mình xuống (gói CLIPBOARD_DATA, Issue #49).
+                if (id != connectionId || !controlled || data == null || data.length == 0) {
+                    return;
+                }
+                try {
+                    String text = ClipboardCodec.decode(data);
+                    if (text.isEmpty()) {
+                        return;
+                    }
+                    ClipboardWatcher watcher = clipboardWatcher;
+                    if (watcher != null) {
+                        watcher.applyRemoteText(text);
+                    }
+                } catch (IOException e) {
+                    // Dữ liệu sai UTF-8 hoặc quá 64 KB: bỏ qua.
+                }
             }
 
             @Override
@@ -517,7 +537,9 @@ public class RemoteClientFrame extends JFrame {
             FrameSender sender = new FrameSender(out, controlledCapture, "ClientScreenSender");
             reverseSender = sender;
             sender.start();
+            clipboardSync = new ClipboardSync(out, null);
         }
+        startClipboardWatcher();
         showControlBar();
         setInfo("Server đang điều khiển máy này",
                 "Màn hình của bạn đang được chia sẻ. Bấm NGẮT KẾT NỐI NGAY trên thanh đỏ để dừng.");
@@ -543,6 +565,8 @@ public class RemoteClientFrame extends JFrame {
      */
     private void stopControlledMode() {
         controlled = false;
+        stopClipboardWatcher();
+        clipboardSync = null;
         InputController.Session input = controlledInput;
         controlledInput = null;
         if (input != null) {
@@ -559,6 +583,38 @@ public class RemoteClientFrame extends JFrame {
             sender.interrupt();
         }
         hideControlBar();
+    }
+
+    /**
+     * Bắt đầu theo dõi clipboard Client khi đang bị điều khiển (Issue #49).
+     * Lấy clipboard hiện tại làm mốc, không tự gửi ngay khi vừa kết nối.
+     */
+    private void startClipboardWatcher() {
+        stopClipboardWatcher();
+        ClipboardWatcher watcher = new ClipboardWatcher(text -> {
+            if (!controlled) {
+                return;
+            }
+            ClipboardSync sync = clipboardSync;
+            if (sync == null) {
+                return;
+            }
+            try {
+                sync.sendText(text);
+            } catch (IOException e) {
+                // Văn bản quá 64 KB hoặc không encode được: bỏ qua.
+            }
+        });
+        clipboardWatcher = watcher;
+        watcher.start();
+    }
+
+    private void stopClipboardWatcher() {
+        ClipboardWatcher watcher = clipboardWatcher;
+        clipboardWatcher = null;
+        if (watcher != null) {
+            watcher.close();
+        }
     }
 
     private void showControlBar() {

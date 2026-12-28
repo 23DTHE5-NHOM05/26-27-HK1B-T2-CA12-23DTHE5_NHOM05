@@ -9,8 +9,8 @@
 
 Chương trình gồm 2 phần, mỗi phần có ứng dụng và giao diện riêng:
 
-- **Server (`ServerApp`):** máy điều khiển. Có giao diện Swing riêng (lấy ý tưởng từ UltraViewer) với hai tab **Mạng LAN** / **Tailscale** để nhập địa chỉ IP của máy Server, PIN/mật khẩu và bật/tắt Server; xem danh sách Client và nhật ký. Khi Client kết nối và xác thực PIN đúng, Server **tự động** nhận màn hình Client, hiển thị trong khung "Màn hình Client đang điều khiển" và gửi sự kiện chuột/bàn phím tới Client (không cần Client bấm xác nhận). Server không gửi màn hình của mình cho Client.
-- **Client (`App`):** máy được điều khiển. Client chỉ nhập địa chỉ IP, cổng và PIN của Server để kết nối. Client chia sẻ màn hình của mình cho Server (chụp màn hình, nén JPEG, gửi khung hình qua TCP Socket), thực hiện sự kiện chuột/bàn phím Server gửi tới và hiện thanh luôn nổi trên cùng có nút **NGẮT KẾT NỐI NGAY** để chủ động ngắt kết nối. Client không hiển thị và không điều khiển được Server.
+- **Server (`ServerApp`):** máy điều khiển. Có giao diện Swing riêng (lấy ý tưởng từ UltraViewer) với hai tab **Mạng LAN** / **Tailscale** để nhập địa chỉ IP của máy Server, PIN/mật khẩu và bật/tắt Server; xem danh sách Client và nhật ký. Khi Client kết nối và xác thực PIN đúng, Server **tự động** nhận màn hình Client, hiển thị trong khung "Màn hình Client đang điều khiển" và gửi sự kiện chuột/bàn phím tới Client (không cần Client bấm xác nhận). Server không gửi màn hình của mình cho Client. Khi đang điều khiển, clipboard văn bản được đồng bộ hai chiều giữa Server và Client (Issue #49).
+- **Client (`App`):** máy được điều khiển. Client chỉ nhập địa chỉ IP, cổng và PIN của Server để kết nối. Client chia sẻ màn hình của mình cho Server (chụp màn hình, nén JPEG, gửi khung hình qua TCP Socket), thực hiện sự kiện chuột/bàn phím Server gửi tới, đồng bộ clipboard văn bản với Server và hiện thanh luôn nổi trên cùng có nút **NGẮT KẾT NỐI NGAY** để chủ động ngắt kết nối. Client không hiển thị và không điều khiển được Server.
 - Vẫn có thể chạy Server dạng console bằng `RemoteServer` như trước (luồng cũ: console gửi màn hình cho Client điều khiển; dùng cho demo/test cũ).
 
 Kế hoạch chi tiết: [PLAN.md](PLAN.md).
@@ -83,17 +83,17 @@ Quy tắc duyệt:
 6. Nhờ thành viên khác kiểm tra và Approve.
 7. Merge PR; giữ lại nhánh; cập nhật bảng đóng góp bên dưới.
 
-## Trạng thái dự án (cập nhật 27/12/2026)
+## Trạng thái dự án (cập nhật 28/12/2026)
 
-- **Đã merge:** Issue #1 (PR #5), #2 (PR #6), #3 (PR #7), #4 (PR #19), #8 (PR #20), #9 (PR #21), #10 (PR #27), #11 (PR #22), #12 (PR #23), #13 (PR #28), #14 (PR #31), #15 (PR #29), #16 (PR #30), #17 (PR #32), #18 (PR #24), #25 (PR #26), #45 (PR #46).
+- **Đã merge:** Issue #1 (PR #5), #2 (PR #6), #3 (PR #7), #4 (PR #19), #8 (PR #20), #9 (PR #21), #10 (PR #27), #11 (PR #22), #12 (PR #23), #13 (PR #28), #14 (PR #31), #15 (PR #29), #16 (PR #30), #17 (PR #32), #18 (PR #24), #25 (PR #26), #45 (PR #46), #47 (PR #48).
 - Tất cả Issue trong kế hoạch đã merge và đóng.
-- Trên `main` chạy được cả giao diện Server và Client theo chiều **Server điều khiển Client**: Server xác thực PIN, mã hóa TLS 1.3, ghi log, tự động xem và điều khiển Client bằng `Robot`; Client kết nối bằng IP + PIN, chia sẻ màn hình, thực hiện chuột/phím Server gửi tới, tự kết nối lại và có thanh **NGẮT KẾT NỐI NGAY**.
+- Trên `main` chạy được cả giao diện Server và Client theo chiều **Server điều khiển Client**: Server xác thực PIN, mã hóa TLS 1.3, ghi log, tự động xem và điều khiển Client bằng `Robot`; Client kết nối bằng IP + PIN, chia sẻ màn hình, thực hiện chuột/phím Server gửi tới, tự kết nối lại và có thanh **NGẮT KẾT NỐI NGAY**. Đang bổ sung đồng bộ clipboard văn bản hai chiều ở Issue #49.
 
 ## Thành viên và bảng đóng góp
 
 | MSSV | Họ và Tên | Công việc đã thực hiện | Merge Requests |
 |---|---|---|---|
-| 2380614494 | Nguyễn Thiếu Bảo | Giao thức gói tin dùng chung; chụp màn hình, nén JPEG, gửi khung hình qua TCP; tài liệu dự án; bỏ qua khung hình trùng lặp; thu nhỏ ảnh theo kích thước Client, tự chỉnh JPEG/FPS, chọn màn hình; phân chia lại thư mục; giao diện Server/Client, Server tự động điều khiển Client | #5, #6, #7, #19, #23, #24, #26, #46 |
+| 2380614494 | Nguyễn Thiếu Bảo | Giao thức gói tin dùng chung; chụp màn hình, nén JPEG, gửi khung hình qua TCP; tài liệu dự án; bỏ qua khung hình trùng lặp; thu nhỏ ảnh theo kích thước Client, tự chỉnh JPEG/FPS, chọn màn hình; phân chia lại thư mục; giao diện Server/Client, Server tự động điều khiển Client; đồng bộ clipboard văn bản hai chiều | #5, #6, #7, #19, #23, #24, #26, #46, #48, #50 |
 | 2380614548 | Võ Quốc Trí | Giao diện Client, kết nối TCP, nhận và hiển thị khung hình giữ đúng tỷ lệ; bắt sự kiện chuột/bàn phím gửi về Server; FPS/độ trễ/băng thông, F11 toàn màn hình, tự kết nối lại; đồng bộ clipboard; kiểm thử end-to-end phía Client | #20, #21, #27, #28, #29, #30 |
 | 2380614788 | Mai Quốc Lợi | Giả lập chuột/bàn phím bằng Robot; Server quản lý kết nối, nhận sự kiện; xác thực PIN, mã hóa TLS 1.3, ghi log; kiểm thử end-to-end phía Server | #22, #31, #32 |
 
@@ -109,7 +109,8 @@ Quy tắc duyệt:
 | #18 | Cập nhật README, bảng đóng góp, kịch bản demo, vấn đáp | `feature/2380614494-issue-18-cap-nhat-readme-demo` | #24 | Đã merge |
 | #25 | Phân chia lại mã nguồn thành các thư mục rõ ràng | `feature/2380614494-issue-25-phan-chia-lai-thu-muc` | #26 | Đã merge |
 | #45 | Giao diện Server riêng, Server điều khiển Client, Client chủ động ngắt kết nối | `feature/2380614494-issue-45-giao-dien-server-dieu-khien-client` | #46 | Đã merge |
-| #47 | Đổi chiều điều khiển: Client nhập IP + PIN, Server tự động điều khiển Client | `feature/2380614494-issue-47-server-dieu-khien-client` | #48 | Chờ merge |
+| #47 | Đổi chiều điều khiển: Client nhập IP + PIN, Server tự động điều khiển Client | `feature/2380614494-issue-47-server-dieu-khien-client` | #48 | Đã merge |
+| #49 | Đồng bộ clipboard văn bản hai chiều giữa Server và Client trong luồng Server điều khiển Client | `feature/2380614494-issue-49-dong-bo-clipboard` | #50 | Chờ merge |
 
 ## Cấu trúc mã nguồn
 
@@ -123,7 +124,9 @@ src/pkg26/pkg27/hk1b/t2/ca12/pkg23dthe5_nhom05/
 │   ├── PacketIO.java            # Ghi/đọc gói tin, đổi số nguyên <-> byte
 │   ├── TlsConfig.java           # Cấu hình TLS: server.p12, server.cer (Issue #14)
 │   ├── FrameDecoder.java        # Giải nén FRAME, ghép FRAME_DELTA (Issue #45)
-│   └── ClipboardCodec.java      # Mã hoá/giải mã clipboard UTF-8, giới hạn 64 KB (Issue #15)
+│   ├── ClipboardCodec.java      # Mã hoá/giải mã clipboard UTF-8, giới hạn 64 KB (Issue #15)
+│   ├── ClipboardText.java       # Đọc/ghi clipboard văn bản an toàn trên máy (Issue #49)
+│   └── ClipboardWatcher.java    # Theo dõi clipboard nền, chống lặp, thử lại khi bận (Issue #49)
 ├── server/
 │   ├── RemoteServer.java        # Server dạng console: nhận kết nối, xác thực PIN, ghi log
 │   ├── ServerEngine.java        # Lõi Server cho giao diện: bật/tắt cổng, xác thực PIN, quản lý Client (Issue #45, #47)
@@ -144,13 +147,13 @@ src/pkg26/pkg27/hk1b/t2/ca12/pkg23dthe5_nhom05/
 │   │   ├── RemoteClient.java    # Kết nối TCP
 │   │   ├── FrameReceiver.java   # Nhận SCREEN_INFO + FRAME/FRAME_DELTA, giải nén JPEG và ghép vùng thay đổi
 │   │   ├── EventSender.java     # Gửi sự kiện chuột/bàn phím (Issue #10)
-│   │   ├── ClipboardSync.java   # Gửi/yêu cầu clipboard qua TCP (Issue #15)
+│   │   ├── ClipboardSync.java   # Gửi/yêu cầu clipboard qua TCP; Client gửi CLIPBOARD_SET khi bị điều khiển (Issue #15, #49)
 │   │   └── ConnectionStats.java # Tính FPS, băng thông, độ trễ (Issue #13)
 │   └── ui/
-│       ├── RemoteClientFrame.java   # Giao diện Client: nhập IP/cổng/PIN, chờ Server điều khiển, chia sẻ màn hình, tự kết nối lại (Issue #47)
+│       ├── RemoteClientFrame.java   # Giao diện Client: nhập IP/cổng/PIN, chờ Server điều khiển, chia sẻ màn hình, đồng bộ clipboard, tự kết nối lại (Issue #47, #49)
 │       ├── RemoteScreenPanel.java   # Lớp hiển thị khung hình cũ (dùng cho demo/tiện ích cũ)
 │       └── ControlBar.java          # Thanh luôn nổi trên cùng + nút NGẮT KẾT NỐI NGAY khi bị điều khiển (Issue #45)
-└── demo/                        # Chương trình chạy thử: Demo, Issue4Test, Issue12Test, Issue16Test, Issue17Test
+└── demo/                        # Chương trình chạy thử: Demo, Issue4Test, Issue12Test, Issue16Test, Issue17Test, Issue49ClipboardTest
 ```
 
 - `RemoteServer` nhận kết nối, khởi chạy `FrameSender` và dùng `EventReceiver` để chuyển sự kiện đến `InputController`.
@@ -171,17 +174,17 @@ Mỗi gói gồm: `1 byte loại gói` + `4 byte độ dài dữ liệu` + `dữ
 | 8 | `KEY_RELEASE` | Server -> Client | `[mã phím]` |
 | 9 | `AUTH` | Client -> Server | PIN điều khiển (UTF-8) |
 | 10 | `AUTH_RESULT` | Server -> Client | `1` = đúng, `0` = sai |
-| 11 | `CLIPBOARD_SET` | Server -> Client (luồng mới); Client -> Server (console cũ) | Nội dung clipboard (UTF-8, tối đa 64 KB) |
-| 12 | `CLIPBOARD_GET` | Server -> Client (luồng mới); Client -> Server (console cũ) | Rỗng — yêu cầu lấy clipboard |
-| 13 | `CLIPBOARD_DATA` | Client -> Server (luồng mới); Server -> Client (console cũ) | Nội dung clipboard (UTF-8, tối đa 64 KB) |
+| 11 | `CLIPBOARD_SET` | Client -> Server | Nội dung clipboard văn bản của Client (UTF-8, tối đa 64 KB) — đặt vào clipboard máy Server |
+| 12 | `CLIPBOARD_GET` | Client -> Server (console cũ); không dùng ở luồng mới | Rỗng — yêu cầu lấy clipboard |
+| 13 | `CLIPBOARD_DATA` | Server -> Client | Nội dung clipboard văn bản của Server (UTF-8, tối đa 64 KB) — đặt vào clipboard máy Client |
 | 14 | `FRAME_DELTA` | Client -> Server | `[x, y, chiều rộng, chiều cao]` + ảnh JPEG vùng thay đổi (Issue #36) |
 | 15 | `CONTROL_START` | Server -> Client | Rỗng — Server bắt đầu điều khiển Client (Issue #45, #47) |
 | 16 | `CONTROL_STOP` | Server -> Client | Rỗng — Server dừng điều khiển Client (Issue #45, #47) |
 
-- Ở luồng giao diện mới (Issue #47), Server là máy điều khiển nên chiều các gói màn hình (`FRAME`, `SCREEN_INFO`, `FRAME_DELTA`) là Client -> Server, còn các gói sự kiện (`MOUSE_*`, `KEY_*`, clipboard, `CONTROL_*`) là Server -> Client. Server bỏ qua mọi gói sự kiện/clipboard do Client gửi lên, nên Client không điều khiển được Server. Luồng console cũ (`RemoteServer`) vẫn dùng chiều ngược lại như trước.
+- Ở luồng giao diện mới (Issue #47), Server là máy điều khiển nên chiều các gói màn hình (`FRAME`, `SCREEN_INFO`, `FRAME_DELTA`) là Client -> Server, còn các gói sự kiện (`MOUSE_*`, `KEY_*`, `CONTROL_*`) là Server -> Client. Server bỏ qua mọi gói sự kiện chuột/phím do Client gửi lên, nên Client không điều khiển được Server. Riêng clipboard văn bản (Issue #49) đồng bộ hai chiều: Server gửi `CLIPBOARD_DATA` xuống Client, Client gửi `CLIPBOARD_SET` lên Server; Server chỉ chấp nhận `CLIPBOARD_SET` từ đúng Client đang được chọn điều khiển. Luồng console cũ (`RemoteServer`) vẫn dùng chiều ngược lại như trước.
 - Mã nút chuột: `1` = trái, `2` = giữa, `3` = phải.
 - Mã phím dùng `java.awt.event.KeyEvent` keyCode.
-- Clipboard: mã 11–13 do Issue #15 đề xuất (cần nhóm thống nhất). Giới hạn 64 KB (`ClipboardCodec.MAX_CLIPBOARD_BYTES`), mã hoá UTF-8. Server xử lý `CLIPBOARD_SET` (đặt clipboard máy Server) và trả lời `CLIPBOARD_GET` bằng `CLIPBOARD_DATA` (Issue #35).
+- Clipboard: mã 11–13 do Issue #15 đề xuất. Giới hạn 64 KB (`ClipboardCodec.MAX_CLIPBOARD_BYTES`), mã hoá UTF-8, chỉ đồng bộ văn bản thuần (không ảnh/tệp). Ở luồng giao diện mới (Issue #49): Server gửi clipboard của mình bằng `CLIPBOARD_DATA`; Client gửi clipboard của mình bằng `CLIPBOARD_SET`; chỉ đồng bộ khi Server đang điều khiển Client và chỉ với Client đang được chọn. Luồng console cũ (`RemoteServer`) xử lý `CLIPBOARD_SET` (đặt clipboard máy Server) và trả lời `CLIPBOARD_GET` bằng `CLIPBOARD_DATA` (Issue #35).
 - Cổng mặc định: `12345`.
 - Ảnh `FRAME` có thể được thu nhỏ tối đa còn chiều rộng `1280` px (hoặc theo `setTargetSize` của `FrameSender`, PR #23). Client vẫn dùng `SCREEN_INFO` (kích thước gốc) để quy đổi tọa độ chuột.
 
@@ -248,8 +251,9 @@ java -cp build/classes pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.RemoteS
 
 - **Server tự động điều khiển Client (Issue #47):** khi Client kết nối và xác thực PIN đúng, Server tự gửi `CONTROL_START` (không cần bấm nút hay chờ Client xác nhận). Client tự động vào danh sách **Client đã kết nối**; Server chọn sẵn Client đầu tiên và hiện màn hình Client trong khung **Màn hình Client đang điều khiển**. Di chuyển/nhấp chuột hoặc gõ phím trong khung đó để điều khiển máy Client. Muốn đổi sang Client khác, bấm vào Client đó trong danh sách. Server không có nút "Điều khiển Client"/"Dừng điều khiển"; khi Client còn kết nối thì Server điều khiển Client đó, khi Client ngắt thì Server tự chọn Client tiếp theo hoặc trở về trạng thái chờ. Server không gửi màn hình của mình cho Client.
 - **Client chủ động ngắt kết nối khi đang bị điều khiển:** khi Server bắt đầu điều khiển, máy Client hiện thanh màu đỏ **luôn nổi trên cùng** với nút **NGẮT KẾT NỐI NGAY** (bấm nút, đóng thanh hoặc bấm Esc khi thanh đang có focus). Client đóng kết nối ngay; Server dừng điều khiển, xóa Client khỏi danh sách, tự chuyển sang Client còn lại (nếu có) và vẫn nhận Client mới.
+- **Đồng bộ clipboard văn bản (Issue #49):** khi Server đang điều khiển Client, copy văn bản trên Server thì clipboard Client được cập nhật theo; copy văn bản trên Client (hoặc gửi Ctrl+C xuống Client từ khung điều khiển) thì clipboard Server được cập nhật theo. Chỉ đồng bộ văn bản UTF-8, không rỗng, tối đa 64 KB; bỏ qua ảnh/tệp/dữ liệu sai. Chỉ Client đang được chọn điều khiển mới được đổi clipboard Server. Không tự động ghi đè clipboard khi vừa kết nối hoặc vừa đổi Client; không gửi vòng lặp qua lại.
 
-- Chương trình chạy thử (`Demo`, `Issue4Test`, `Issue12Test`, `Issue16Test`, `Issue17Test`): xem [demo/README.md](demo/README.md).
+- Chương trình chạy thử (`Demo`, `Issue4Test`, `Issue12Test`, `Issue16Test`, `Issue17Test`, `Issue49ClipboardTest`): xem [demo/README.md](demo/README.md).
 
 - Chạy trên 2 máy trong cùng mạng LAN:
   1. Hai máy nối cùng một mạng Wi-Fi/LAN.
@@ -266,7 +270,7 @@ java -cp build/classes pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.RemoteS
 
 ## Kiểm thử đã chạy
 
-Chi tiết ở `PLAN.md` mục 12. Tóm tắt: đã chạy thử trên 1 máy (loopback) cho giao thức gói tin, chụp/nén/gửi khung hình, bỏ qua khung trùng lặp, thu nhỏ ảnh, tự chỉnh JPEG/FPS, nhiều Client, chọn màn hình, TLS 1.3 + PIN, kiểm thử end-to-end phía Client (`Issue16Test`: T1–T6, T8, T9), phía Server (`Issue17Test`: T1, T2, T6, T8, T9), đồng bộ clipboard (`Issue17Test`: `CLIPBOARD_SET`/`CLIPBOARD_GET`) và gửi vùng thay đổi (`Issue12Test`: T6). Với Issue #45/#47, đã kiểm tra loopback: Server chỉ lắng nghe trên IP đã chọn, gói đầu tiên Server gửi là `CONTROL_START`, Server nhận `SCREEN_INFO`/`FRAME` của Client, gửi được chuột/phím tới Client, bỏ qua sự kiện Client gửi ngược, tắt Server khi Client đang xác thực thì không chấp nhận Client đó, `FrameReceiver` phía Client xử lý đúng sự kiện chuột/phím từ Server. Chưa kiểm thử thật giữa 2 máy LAN (T7).
+Chi tiết ở `PLAN.md` mục 12. Tóm tắt: đã chạy thử trên 1 máy (loopback) cho giao thức gói tin, chụp/nén/gửi khung hình, bỏ qua khung trùng lặp, thu nhỏ ảnh, tự chỉnh JPEG/FPS, nhiều Client, chọn màn hình, TLS 1.3 + PIN, kiểm thử end-to-end phía Client (`Issue16Test`: T1–T6, T8, T9), phía Server (`Issue17Test`: T1, T2, T6, T8, T9), đồng bộ clipboard (`Issue17Test`: `CLIPBOARD_SET`/`CLIPBOARD_GET`) và gửi vùng thay đổi (`Issue12Test`: T6). Với Issue #45/#47, đã kiểm tra loopback: Server chỉ lắng nghe trên IP đã chọn, gói đầu tiên Server gửi là `CONTROL_START`, Server nhận `SCREEN_INFO`/`FRAME` của Client, gửi được chuột/phím tới Client, bỏ qua sự kiện Client gửi ngược, tắt Server khi Client đang xác thực thì không chấp nhận Client đó, `FrameReceiver` phía Client xử lý đúng sự kiện chuột/phím từ Server. Với Issue #49, đã kiểm tra loopback: Server nhận `CLIPBOARD_SET` hợp lệ từ Client và bỏ qua gói rỗng/sai UTF-8/quá 64 KB mà vẫn sống; Server gửi `CLIPBOARD_DATA` đúng UTF-8 và bỏ qua văn bản rỗng/quá lớn; gói chuột không bị xen với gói clipboard; `FrameReceiver` phía Client nhận và decode đúng `CLIPBOARD_DATA`; `ClipboardWatcher` không gửi văn bản có sẵn/không lặp lại/không gửi ngược văn bản remote, bỏ qua clipboard rỗng, thử lại khi clipboard bận và dừng hẳn sau `close()` (kiểm tra bằng clipboard giả, không thay đổi clipboard thật của máy); trường hợp lần đọc đầu trả `null` (clipboard bận) được kiểm tra riêng trong `Issue49ClipboardTest` (R1–R3): lần đọc thành công đầu tiên chỉ đặt mốc, văn bản cũ có sẵn không bị gửi, văn bản mới gửi đúng một lần. Chưa kiểm thử thật giữa 2 máy LAN (T7).
 
 ## Kịch bản demo
 
@@ -277,9 +281,10 @@ Chi tiết ở `PLAN.md` mục 12. Tóm tắt: đã chạy thử trên 1 máy (l
 5. **T2 – truyền khung hình:** mở/chuyển cửa sổ trên Client; hình trong khung Server cập nhật liên tục và giữ đúng tỷ lệ khi kéo giãn cửa sổ Server.
 6. **T3–T5 – điều khiển:** di chuyển chuột, click, gõ phím trong khung màn hình Client trên Server; kiểm tra chuột/phím trên Client thực hiện đúng. Thử chuột/phím trên Client (vùng ngoài thanh đỏ): Server không bị điều khiển.
 7. **Nhiều Client:** kết nối Client thứ hai; Client mới tự vào danh sách. Bấm vào từng Client trong danh sách để chuyển sang điều khiển Client đó.
-8. **T6 – ngắt kết nối / NGẮT KẾT NỐI NGAY:** bấm **NGẮT KẾT NỐI NGAY** trên Client hoặc bấm **Ngắt kết nối**; kết nối đóng ngay, Server xóa Client khỏi danh sách, tự chuyển sang Client còn lại (nếu có) hoặc trở về trạng thái chờ. Server vẫn chạy và nhận Client mới.
-9. **T7 – 2 máy LAN:** lặp các bước trên với 2 máy khác nhau.
-10. **Hai máy khác mạng:** đăng nhập Tailscale trên cả hai máy; trên Server chọn tab **Tailscale** và bật Server; trên Client nhập IP hoặc tên máy Tailscale vào ô **Địa chỉ IP máy chủ** rồi bấm **Kết nối**.
+8. **Đồng bộ clipboard (Issue #49):** khi Server đang điều khiển Client, copy một đoạn văn bản trên Server rồi bấm Ctrl+V trên Client (trực tiếp hoặc trong khung điều khiển) → phải dán đúng. Ngược lại, copy văn bản trên Client (hoặc bấm Ctrl+C trong khung điều khiển của Server) rồi bấm Ctrl+V trên Server → phải dán đúng. Thử copy ảnh/tệp: không đồng bộ, kết nối vẫn sống.
+9. **T6 – ngắt kết nối / NGẮT KẾT NỐI NGAY:** bấm **NGẮT KẾT NỐI NGAY** trên Client hoặc bấm **Ngắt kết nối**; kết nối đóng ngay, Server xóa Client khỏi danh sách, tự chuyển sang Client còn lại (nếu có) hoặc trở về trạng thái chờ. Server vẫn chạy và nhận Client mới.
+10. **T7 – 2 máy LAN:** lặp các bước trên với 2 máy khác nhau.
+11. **Hai máy khác mạng:** đăng nhập Tailscale trên cả hai máy; trên Server chọn tab **Tailscale** và bật Server; trên Client nhập IP hoặc tên máy Tailscale vào ô **Địa chỉ IP máy chủ** rồi bấm **Kết nối**.
 
 ## Câu hỏi vấn đáp ngắn
 
@@ -300,17 +305,22 @@ Chi tiết ở `PLAN.md` mục 12. Tóm tắt: đã chạy thử trên 1 máy (l
 - Vì sao dùng `BufferedInputStream` / `DataInputStream`? Đọc gói hiệu quả qua bộ đệm; `DataInputStream` đọc đúng kiểu dữ liệu nhị phân.
 - Vì sao `RemoteClient` là một đối tượng dùng chung? Một kết nối TCP dùng cho cả luồng nhận khung hình và luồng gửi sự kiện.
 
-**Câu hỏi thêm về Issue #45 và #47 (giao diện Server/Client, chiều điều khiển)**
+**Câu hỏi thêm về Issue #45, #47 và #49 (giao diện Server/Client, chiều điều khiển, clipboard)**
 
 - Vì sao Server và Client cần ứng dụng riêng? Vì hai máy đóng vai trò khác nhau: `ServerApp` là máy điều khiển (xem và điều khiển Client), `App` là máy được điều khiển (chia sẻ màn hình của mình). Tách riêng giúp mỗi bên có giao diện đúng chức năng và chạy độc lập trên 2 máy.
 - Server điều khiển Client thế nào? Khi Client kết nối và xác thực PIN đúng, Server tự gửi `CONTROL_START`; Client gửi `SCREEN_INFO`/`FRAME`/`FRAME_DELTA` lên Server và nhận lại sự kiện chuột/phím từ Server để thực hiện bằng `Robot`. Gói `CONTROL_STOP` kết thúc chế độ này.
-- Vì sao Client không điều khiển được Server? Client không nhận màn hình Server và không gửi sự kiện chuột/phím/clipboard lên Server; `ClientSession` bỏ qua mọi gói sự kiện Client gửi. Server cũng không dùng `InputController` khi đang điều khiển Client.
+- Vì sao Client không điều khiển được Server? Client không nhận màn hình Server và không gửi được sự kiện chuột/phím lên Server; `ClientSession` bỏ qua mọi gói sự kiện chuột/phím Client gửi và Server không dùng `InputController` khi đang điều khiển Client. Ngoại lệ duy nhất là văn bản clipboard: Client đang được chọn điều khiển được gửi `CLIPBOARD_SET` để đồng bộ clipboard Server (Issue #49).
 - Vì sao không cần nút "Điều khiển Client"? Vì Server tự động điều khiển Client ngay khi Client kết nối và xác thực xong (`ClientSession` gửi `CONTROL_START` khi bắt đầu nhận). Server hiển thị sẵn màn hình Client đầu tiên; bấm vào Client khác trong danh sách để đổi. Khi Client ngắt, Server tự chọn Client tiếp theo hoặc trở về trạng thái chờ.
 - Vì sao dùng chung kết nối TLS thay vì mở kết nối mới? Đỡ phải xác thực lại, đảm bảo dữ liệu vẫn được mã hóa và chỉ cần mở một cổng 12345 trên firewall.
 - Client ngắt kết nối khi đang bị điều khiển thế nào? Client hiện thanh luôn nổi trên cùng (`setAlwaysOnTop(true)`) có nút **NGẮT KẾT NỐI NGAY**. Bấm nút thì Client đóng socket; Server nhận `EOFException`, dọn phiên và dừng điều khiển.
 - Làm sao Client vẫn dùng được chuột khi Server đang điều khiển? Thanh ngắt kết nối là cửa sổ riêng luôn nổi trên cùng, không phụ thuộc chuột đang bị Server điều khiển; người dùng máy Client vẫn có thể bấm nút hoặc đóng thanh.
 - Vì sao Server UI có tab LAN/Tailscale và ô nhập IP? Vì Server chỉ lắng nghe trên đúng địa chỉ người dùng chọn; Client chỉ cần nhập địa chỉ đó cùng PIN để kết nối (giống ID và mật khẩu của UltraViewer).
 - Tắt Server khi Client đang xác thực thì sao? Server lưu các kết nối đang bắt tay/xác thực vào `pendingClients`; khi tắt, Server đóng cổng, đóng các kết nối này và chỉ thêm `ClientSession` vào danh sách khi Server còn chạy, nên kết nối đang xác thực không được chấp nhận nữa.
+- Đồng bộ clipboard hoạt động thế nào (Issue #49)? Mỗi bên chạy `ClipboardWatcher` trên luồng nền, đọc clipboard khoảng 400 ms/lần. Khi văn bản trên máy đổi khác mốc `baseline`, bên đó gửi sang máy kia: Server gửi `CLIPBOARD_DATA`, Client gửi `CLIPBOARD_SET` (dùng chung `synchronized(out)` với luồng gửi khung hình/sự kiện để gói không xen nhau). Bên nhận ghi vào clipboard máy mình và cập nhật `baseline` trước khi ghi nên không gửi ngược (chống lặp).
+- Vì sao chỉ đồng bộ văn bản thuần, tối đa 64 KB? Vì `ClipboardCodec` chỉ mã hoá UTF-8 và giới hạn 64 KB (`MAX_CLIPBOARD_BYTES`) để tránh gói quá lớn làm treo/lag TCP; ảnh/tệp/dữ liệu sai UTF-8 bị bỏ qua, không làm hỏng kết nối.
+- Clipboard bận thì sao? `ClipboardText.writeText` trả `false` khi clipboard đang bị ứng dụng khác chiếm; watcher giữ `pendingRemote` và thử lại ở lần poll sau, không cập nhật `baseline` khi chưa ghi được. Nếu lần đọc đầu tiên lúc `start()` trả `null` (clipboard bận), watcher giữ trạng thái chưa có mốc (`hasBaseline = false`); lần đọc thành công đầu tiên chỉ dùng để đặt mốc nên không gửi văn bản có sẵn từ trước kết nối.
+- Vì sao không tự gửi clipboard ngay khi vừa kết nối/đổi Client? Để không tự động ghi đè clipboard của máy kia khi chưa có thao tác copy; watcher lấy clipboard hiện tại làm mốc và chỉ gửi khi văn bản thay đổi sau đó.
+- Client có gửi được clipboard khi chưa bị điều khiển không? Không. Client chỉ bật watcher sau khi nhận `CONTROL_START` và tắt khi `CONTROL_STOP`/ngắt kết nối; Server chỉ nhận `CLIPBOARD_SET` từ đúng `controlledSession` đang được chọn.
 
 **Người 3 – Mai Quốc Lợi (Server: kết nối, nhận sự kiện, giả lập)**
 

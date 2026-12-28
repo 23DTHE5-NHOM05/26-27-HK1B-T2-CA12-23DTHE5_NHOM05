@@ -39,6 +39,8 @@ import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.client.ui.RemoteScreenPanel;
+import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.ClipboardCodec;
+import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.ClipboardWatcher;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.ClientSession;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.ServerEngine;
 
@@ -85,7 +87,9 @@ public class RemoteServerFrame extends JFrame {
     private final JTextArea logArea = new JTextArea(7, 80);
 
     private ServerEngine engine;
-    private ClientSession controlledSession;
+    /** Client đang được chọn để điều khiển; đọc từ cả EDT và luồng watcher clipboard. */
+    private volatile ClientSession controlledSession;
+    private ClipboardWatcher clipboardWatcher;
     private String listeningHost = "";
     private int listeningPort = DEFAULT_PORT;
 
@@ -131,6 +135,11 @@ public class RemoteServerFrame extends JFrame {
                     viewPanel.setFrameImage(image);
                 }
             });
+        }
+
+        @Override
+        public void onClipboardFromClient(ClientSession session, String text) {
+            SwingUtilities.invokeLater(() -> handleClipboardFromClient(session, text));
         }
     };
 
@@ -461,6 +470,7 @@ public class RemoteServerFrame extends JFrame {
         appendLog("Server TLS đang lắng nghe tại " + address);
         clientListModel.clear();
         controlledSession = null;
+        stopClipboardWatcher();
         viewPanel.setEventListener(null);
         viewPanel.clearFrame();
         showPlaceholder();
@@ -480,6 +490,7 @@ public class RemoteServerFrame extends JFrame {
         setServerStatus("Đã tắt Server", TEXT_PRIMARY);
         appendLog("Đã tắt Server");
         controlledSession = null;
+        stopClipboardWatcher();
         viewPanel.setEventListener(null);
         viewPanel.clearFrame();
         showPlaceholder();
@@ -502,6 +513,11 @@ public class RemoteServerFrame extends JFrame {
             return;
         }
         controlledSession = selected;
+        if (selected == null) {
+            stopClipboardWatcher();
+        } else {
+            startClipboardWatcher();
+        }
         viewPanel.setEventListener(null);
         viewPanel.clearFrame();
         if (selected == null) {
@@ -536,6 +552,56 @@ public class RemoteServerFrame extends JFrame {
             handleClientSelection();
         }
         updateButtons();
+    }
+
+    /**
+     * Bắt đầu theo dõi clipboard Server để gửi sang Client đang được điều
+     * khiển (Issue #49). Lấy clipboard hiện tại làm mốc, không tự gửi ngay.
+     */
+    private void startClipboardWatcher() {
+        stopClipboardWatcher();
+        ClipboardWatcher watcher = new ClipboardWatcher(text -> {
+            ClientSession session = controlledSession;
+            if (session != null) {
+                session.sendClipboard(text);
+            }
+        });
+        clipboardWatcher = watcher;
+        watcher.start();
+    }
+
+    private void stopClipboardWatcher() {
+        ClipboardWatcher watcher = clipboardWatcher;
+        clipboardWatcher = null;
+        if (watcher != null) {
+            watcher.close();
+        }
+    }
+
+    /**
+     * Nhận văn bản clipboard Client gửi lên: chỉ áp dụng cho đúng Client đang
+     * được chọn điều khiển và khi watcher đang chạy; ghi vào clipboard Server
+     * thông qua watcher để không gửi ngược lại.
+     */
+    private void handleClipboardFromClient(ClientSession session, String text) {
+        if (session == null || session != controlledSession) {
+            return;
+        }
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        ClipboardWatcher watcher = clipboardWatcher;
+        if (watcher == null || !watcher.isRunning()) {
+            return;
+        }
+        int bytes;
+        try {
+            bytes = ClipboardCodec.encode(text).length;
+        } catch (IOException e) {
+            return;
+        }
+        watcher.applyRemoteText(text);
+        appendLog("Đã đồng bộ clipboard từ Client (" + bytes + " byte)");
     }
 
     private void attachViewEvents(ClientSession session) {
@@ -611,6 +677,7 @@ public class RemoteServerFrame extends JFrame {
     }
 
     private void shutdown() {
+        stopClipboardWatcher();
         if (engine != null) {
             engine.stop();
             engine = null;

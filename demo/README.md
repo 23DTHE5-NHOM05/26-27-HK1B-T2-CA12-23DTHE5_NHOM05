@@ -50,6 +50,14 @@ Trên PowerShell: `$env:REMOTE_STORE_PASSWORD = 'mat_khau_kho'` rồi chạy l�
 
 Kết quả mong đợi: các dòng T1, T2, T6, T8, T9, Sự kiện và Clipboard đều `OK`, dòng cuối là `ISSUE17_OK`. T2 dùng ảnh giả 640×360 để đo riêng luồng gửi `FrameSender` qua TLS (thời gian Robot chụp màn hình thật phụ thuộc máy). T7 (2 máy LAN) cần chạy tay trên 2 máy.
 
+- `Issue49ClipboardTest` – kiểm tra `ClipboardWatcher`, `ClipboardText`, `ClipboardCodec` cho đồng bộ clipboard (Issue #49) bằng clipboard giả lập (không đọc/ghi clipboard thật):
+
+```bash
+java -cp "build/classes;build/demo-classes" pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.Issue49ClipboardTest
+```
+
+Kết quả mong đợi: các dòng R1–R3 (lần đọc đầu trả `null`), W1–W12, D1–D2 đều `OK`, dòng cuối là `ISSUE49_OK`.
+
 - `Demo` – chụp màn hình thật và gửi 5 khung JPEG qua loopback; cần truyền thư mục để lưu ảnh:
 
 ```bash
