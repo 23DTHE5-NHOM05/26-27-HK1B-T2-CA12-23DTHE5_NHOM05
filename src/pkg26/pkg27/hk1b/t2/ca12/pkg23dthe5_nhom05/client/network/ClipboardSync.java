@@ -15,7 +15,9 @@ import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketType;
  *
  * <p>Phía Server xử lý: nhận {@link PacketType#CLIPBOARD_SET} để đặt
  * clipboard của máy Server, và trả lời {@link PacketType#CLIPBOARD_GET} bằng
- * gói {@link PacketType#CLIPBOARD_DATA} (Issue #35).</p>
+ * gói {@link PacketType#CLIPBOARD_DATA} (Issue #35). Trong luồng Server điều
+ * khiển Client (Issue #49), Client đang bị điều khiển dùng lớp này để gửi
+ * clipboard văn bản của mình lên Server khi người dùng copy trên máy Client.</p>
  */
 public class ClipboardSync {
 
