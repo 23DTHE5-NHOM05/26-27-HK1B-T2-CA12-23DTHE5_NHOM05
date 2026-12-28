@@ -1,6 +1,5 @@
 package pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server;
 
-import java.awt.AWTException;
 import java.awt.image.BufferedImage;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -20,15 +19,15 @@ import javax.net.ssl.SSLSocket;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketIO;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.PacketType;
 import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.common.TlsConfig;
-import pkg26.pkg27.hk1b.t2.ca12.pkg23dthe5_nhom05.server.capture.ScreenCapture;
 
 /**
- * Phần lõi của Server dùng cho giao diện Server (Issue #45).
+ * Phần lõi của Server dùng cho giao diện Server (Issue #45, #47).
  *
  * <p>Quản lý vòng đời cổng lắng nghe TLS, xác thực PIN, danh sách
  * {@link ClientSession} đang kết nối và chuyển sự kiện cho
- * {@link Listener}. Các hàm của {@link Listener} có thể được gọi từ luồng nền,
- * vì vậy giao diện cần chuyển chúng sang luồng Swing.</p>
+ * {@link Listener}. Server tự động điều khiển mọi Client kết nối. Các hàm của
+ * {@link Listener} có thể được gọi từ luồng nền, vì vậy giao diện cần chuyển
+ * chúng sang luồng Swing.</p>
  */
 public final class ServerEngine {
 
@@ -44,8 +43,6 @@ public final class ServerEngine {
         void onClientConnected(ClientSession session);
 
         void onClientDisconnected(ClientSession session, String reason);
-
-        void onControlChanged(ClientSession session, boolean active);
 
         void onScreenInfo(ClientSession session, int width, int height);
 
@@ -66,11 +63,6 @@ public final class ServerEngine {
         }
 
         @Override
-        public void onControlChanged(ClientSession session, boolean active) {
-            listener.onControlChanged(session, active);
-        }
-
-        @Override
         public void onScreenInfo(ClientSession session, int width, int height) {
             listener.onScreenInfo(session, width, height);
         }
@@ -88,8 +80,6 @@ public final class ServerEngine {
 
     private volatile boolean running;
     private SSLServerSocket listenerSocket;
-    private ScreenCapture capture;
-    private InputController input;
     private byte[] secret;
 
     public ServerEngine(Listener listener) {
@@ -100,23 +90,16 @@ public final class ServerEngine {
     }
 
     /**
-     * Bật Server: mở cổng TLS, chuẩn bị chụp màn hình và bắt đầu nhận Client.
+     * Bật Server trên một địa chỉ cụ thể (IP LAN hoặc IP Tailscale của máy
+     * Server). {@code host} rỗng hoặc null nghĩa là mọi địa chỉ.
      *
+     * @param host địa chỉ IP/tên máy Server lắng nghe
      * @param port cổng TCP (1..65535)
      * @param pin PIN điều khiển (6..256 byte UTF-8)
      * @param storePassword mật khẩu mở tệp {@code server.p12}
      */
-    public synchronized void start(int port, String pin, String storePassword)
-            throws IOException, AWTException {
-        start(null, port, pin, storePassword);
-    }
-
-    /**
-     * Bật Server trên một địa chỉ cụ thể (IP LAN hoặc IP Tailscale của máy
-     * Server, Issue #45). {@code host} rỗng hoặc null nghĩa là mọi địa chỉ.
-     */
     public synchronized void start(String host, int port, String pin, String storePassword)
-            throws IOException, AWTException {
+            throws IOException {
         if (running) {
             throw new IOException("Server đang chạy");
         }
@@ -130,12 +113,8 @@ public final class ServerEngine {
         if (pinBytes.length < PIN_MIN_BYTES || pinBytes.length > PIN_MAX_BYTES) {
             throw new IOException("PIN phải dài từ 6 đến 256 byte UTF-8");
         }
-        ScreenCapture newCapture = new ScreenCapture();
-        InputController newInput = new InputController(newCapture.getScreenBounds());
         SSLServerSocket socket = TlsConfig.listen(host, port, storePassword);
         this.secret = pinBytes;
-        this.capture = newCapture;
-        this.input = newInput;
         this.listenerSocket = socket;
         this.running = true;
         int actualPort = socket.getLocalPort();
@@ -219,16 +198,9 @@ public final class ServerEngine {
             listener.onLog("Xác thực thành công " + peer + " " + protocol);
             DataInputStream in = new DataInputStream(new BufferedInputStream(client.getInputStream()));
             DataOutputStream out = new DataOutputStream(new BufferedOutputStream(client.getOutputStream()));
-            InputController.Session inputSession = input.openSession();
-            ClientSession session = new ClientSession(client, in, out, capture, inputSession,
-                    sessionListener);
+            ClientSession session = new ClientSession(client, in, out, sessionListener);
             synchronized (this) {
                 if (!running) {
-                    try {
-                        inputSession.close();
-                    } catch (RuntimeException ignored) {
-                        // Không cần xử lý khi Server đã tắt.
-                    }
                     return;
                 }
                 sessions.add(session);
